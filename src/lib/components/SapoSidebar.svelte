@@ -4,11 +4,12 @@
 	import {
 		BarChart3,
 		Calculator,
+		FilePlus2,
 		LayoutDashboard,
 		Package,
 		ReceiptText,
 		Scale,
-		Store,
+		Sparkles,
 		Trash2,
 		Warehouse,
 		X
@@ -20,6 +21,7 @@
 		savedScenarios: FinancialScenarioInput[];
 		mobileOpen: boolean;
 		onSelectSection: (section: AppSection) => void;
+		onCreateBlank: () => void;
 		onSelectPreset: (presetId: string) => void;
 		onLoadSaved: (scenario: FinancialScenarioInput) => void;
 		onDeleteSaved: (id: string) => void;
@@ -32,6 +34,7 @@
 		savedScenarios,
 		mobileOpen,
 		onSelectSection,
+		onCreateBlank,
 		onSelectPreset,
 		onLoadSaved,
 		onDeleteSaved,
@@ -43,6 +46,11 @@
 
 	function pickSection(section: AppSection) {
 		onSelectSection(section);
+		onCloseMobile();
+	}
+
+	function pickBlank() {
+		onCreateBlank();
 		onCloseMobile();
 	}
 
@@ -71,7 +79,7 @@
 		mobileOpen ? 'translate-x-0' : '-translate-x-full'
 	}`}
 >
-	<!-- Brand Header (Sapo-style Dark Navy top brand bar) -->
+	<!-- Brand Header -->
 	<div class="flex h-14 shrink-0 items-center justify-between border-b border-sidebar-border px-4">
 		<div class="flex items-center gap-2.5">
 			<div
@@ -177,11 +185,25 @@
 			</ul>
 		</div>
 
-		<!-- Mô hình cửa hàng / Kịch bản -->
+		<!-- Dữ liệu demo trống + Prefill dữ liệu mẫu -->
 		<div class="border-t border-sidebar-border pt-4">
 			<div class="mb-1.5 px-2.5 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
-				Mô hình cửa hàng mẫu
+				Demo & Prefill dữ liệu mẫu
 			</div>
+
+			<button
+				type="button"
+				onclick={pickBlank}
+				class={`mb-1.5 flex w-full items-center gap-2 rounded-md border border-dashed border-slate-600 px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
+					activeScenario.businessType === 'blank'
+						? 'bg-sidebar-accent text-white'
+						: 'text-slate-200 hover:bg-sidebar-accent/70 hover:text-white'
+				}`}
+			>
+				<FilePlus2 class="size-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
+				<span class="truncate">Kịch bản trống (Demo)</span>
+			</button>
+
 			<ul class="space-y-0.5">
 				{#each PRESET_SCENARIOS as preset (preset.id)}
 					{@const selected = activeScenario.id === preset.id}
@@ -195,7 +217,7 @@
 									: 'text-slate-300 hover:bg-sidebar-accent/70 hover:text-white'
 							}`}
 						>
-							<Store
+							<Sparkles
 								class={`size-3.5 shrink-0 ${selected ? 'text-sky-400' : 'text-slate-400'}`}
 								aria-hidden="true"
 							/>

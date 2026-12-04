@@ -79,6 +79,11 @@
 		</CardHeader>
 
 		<CardContent>
+			{#if analysis.quantitySeries.length === 0}
+				<div class="rounded-lg border border-dashed py-10 text-center text-xs text-muted-foreground">
+					Chưa có dữ liệu sản phẩm để vẽ biểu đồ điểm hòa vốn.
+				</div>
+			{:else}
 			<svg
 				viewBox={`0 0 ${beLayout.dimensions.width} ${beLayout.dimensions.height}`}
 				class="h-auto w-full select-none overflow-visible"
@@ -210,6 +215,7 @@
 					</text>
 				{/if}
 			</svg>
+			{/if}
 		</CardContent>
 	</Card>
 	{/if}

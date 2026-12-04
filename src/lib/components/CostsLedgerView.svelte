@@ -84,7 +84,7 @@
 	);
 
 	let filteredTotalCost = $derived(
-		(showAutoCogsRow ? analysis.costs.productsCogs : 0) +
+		(showAutoCogsRow ? analysis.costs.productsCogs + analysis.costs.batchShippingFees : 0) +
 			filteredCostItems.reduce((sum, item) => sum + (evaluatedById.get(item.id)?.computedCost ?? 0), 0)
 	);
 
@@ -394,6 +394,9 @@
 								</div>
 								<div class="text-[11px] text-muted-foreground">
 									Giá vốn BQ: {formatVND(analysis.costs.averageUnitPurchaseCost)}/sp
+									{#if analysis.costs.batchShippingFees > 0}
+										· Phí VC phiếu nhập: +{formatVND(analysis.costs.batchShippingFees)}
+									{/if}
 								</div>
 							</TableCell>
 							<TableCell class="px-2">
@@ -411,7 +414,7 @@
 								</Button>
 							</TableCell>
 							<TableCell class="px-2 text-right tabular-nums text-xs font-bold text-foreground">
-								{formatVND(analysis.costs.productsCogs)}
+								{formatVND(analysis.costs.productsCogs + analysis.costs.batchShippingFees)}
 							</TableCell>
 							<TableCell class="px-2"></TableCell>
 						</TableRow>

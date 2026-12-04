@@ -9,6 +9,23 @@ import type {
 
 export type DemandMode = 'fixed' | 'fitted';
 
+/**
+ * Một lượt nhập hàng (phiếu nhập lô) của từng sản phẩm.
+ */
+export interface ProductImportBatch {
+	id: string;
+	code: string;
+	/** Ngày nhập trong kỳ (1..30) hoặc chuỗi ngày YYYY-MM-DD */
+	date: string;
+	/** Số lượng hàng nhập trong lượt này (sp) */
+	quantity: number;
+	/** Đơn giá nhập của lượt này (VND/sp) */
+	unitCost: number;
+	/** Phí vận chuyển / bốc xếp riêng cho lượt nhập (VND) */
+	shippingFee: number;
+	note?: string;
+}
+
 export interface ProductItem {
 	id: string;
 	sku: string;
@@ -17,19 +34,20 @@ export interface ProductItem {
 	active: boolean;
 	/** Giá bán sản phẩm p_i (VND/sp) */
 	price: number;
-	/** Giá vốn nhập chuẩn c_i (VND/sp) */
+	/** Giá vốn chuẩn / giá trị đơn vị tồn đầu kỳ c_{i,0} (VND/sp) */
 	unitCost: number;
+	/** Số lượng tồn kho đầu kỳ / hiện có I_{i,0} (sp) */
+	stockQuantity: number;
+	/** Danh sách các lượt nhập hàng trong kỳ cho sản phẩm này */
+	importBatches: ProductImportBatch[];
 	/** Sản lượng tiêu thụ dự kiến x_i (sp/tháng) khi demandMode = 'fixed' */
 	expectedQuantity: number;
 	/** Bật nội suy bảng giá chiết khấu nhập sỉ cho sản phẩm này */
 	useTieredWholesale: boolean;
 	interpolationMethod: InterpolationMethod;
-	/** Bảng giá nhập: x = số lượng, y = đơn giá nhập (VND/sp) */
 	wholesaleTiers: Point2D[];
-	/** Chế độ tính sản lượng: cố định hoặc ước lượng theo hàm cầu x_i = D_i(p_i) */
 	demandMode: DemandMode;
 	demandModelType: Exclude<RegressionModelType, 'polynomial'>;
-	/** Tập điểm khảo sát (x = giá bán p_i, y = sản lượng x_i) */
 	demandSamples: Point2D[];
 }
 
@@ -49,9 +67,7 @@ export interface CostLedgerItem {
 	name: string;
 	group: CostGroupCode;
 	basis: CostBasisType;
-	/** Số tiền (VND) hoặc tỷ lệ (%) tùy theo basis */
 	amount: number;
-	/** Có điều chỉnh theo hệ số quy mô S^0.85 hay không */
 	scaleWithOperation: boolean;
 	active: boolean;
 	note?: string;
@@ -59,11 +75,8 @@ export interface CostLedgerItem {
 
 export interface AdjustmentFactorsInput {
 	enabled: boolean;
-	/** Chu kỳ nhập hàng T (ngày/lần nhập) */
 	importCycleDays: number;
-	/** Số lượng hàng mỗi lần nhập Q (tổng sp/lần nhập) */
 	batchQuantity: number;
-	/** Quy mô hoạt động S (hệ số, mặc định 1.0) */
 	operationScale: number;
 }
 
@@ -77,17 +90,46 @@ export interface UncertaintyInput {
 export interface FinancialScenarioInput {
 	id: string;
 	name: string;
-	businessType: 'retail' | 'minimart' | 'ecommerce' | 'custom';
+	businessType: 'blank' | 'retail' | 'minimart' | 'ecommerce' | 'custom';
 	description: string;
-	/** Danh sách nhiều sản phẩm (từng loại sản phẩm p_i, x_i, c_i) */
 	products: ProductItem[];
-	/** ID sản phẩm đang được chọn để phân tích đường cầu & tối ưu giá chi tiết */
 	selectedProductId: string;
-	/** Danh sách nhiều khoản chi phí theo sổ quỹ (4 nhóm A, B, C, D) */
 	costItems: CostLedgerItem[];
 	adjustments: AdjustmentFactorsInput;
 	uncertainty: UncertaintyInput;
 	solverTolerance: number;
+}
+
+export type StockStatus = 'healthy' | 'low' | 'stockout' | 'overstock';
+
+export interface ProductInventoryForecast {
+	/** Tồn kho đầu kỳ I_{i,0} */
+	openingStock: number;
+	/** Tổng số lượng nhập từ các lượt nhập Σ Q_{ij} */
+	totalImportedQuantity: number;
+	/** Số lượt nhập hàng của sản phẩm */
+	importBatchCount: number;
+	/** Tổng chi phí nhập lô thực tế Σ (Q_{ij}*c_{ij} + ship_{ij}) */
+	totalImportSpend: number;
+	/** Tổng phí vận chuyển riêng của các lượt nhập */
+	totalBatchShippingFee: number;
+	/** Tổng hàng sẵn có trong kỳ = tồn đầu + tổng nhập */
+	availableStock: number;
+	/** Dự báo tồn kho cuối kỳ = availableStock - effectiveQuantity */
+	projectedEndingStock: number;
+	/** Số lượng thiếu hụt cần nhập thêm (nếu projectedEndingStock < 0) */
+	shortageQuantity: number;
+	/** Tồn kho bình quân dự kiến trong kỳ (dùng tính chi phí lưu kho) */
+	averageInventory: number;
+	/** Số ngày đủ hàng ước tính (Days of Inventory) */
+	daysOfCover: number | null;
+	/** Giá vốn bình quân gia quyền (từ tồn đầu + các lượt nhập) */
+	weightedAverageUnitCost: number;
+	/** Dự báo đơn giá nhập lô tiếp theo bằng Bình phương tối thiểu (khi có >= 2 lượt nhập) */
+	predictedNextImportCost: number | null;
+	/** Xu hướng đơn giá nhập (VND/lượt) */
+	importCostSlope: number | null;
+	stockStatus: StockStatus;
 }
 
 export interface ProductEvaluation {
@@ -104,8 +146,8 @@ export interface ProductEvaluation {
 	grossProfit: number;
 	grossMarginPercent: number;
 	revenueSharePercent: number;
-	/** Sản lượng hòa vốn phân bổ theo cơ cấu bán hàng x_i* */
 	breakEvenQuantity: number | null;
+	inventory: ProductInventoryForecast;
 	demandFit: RegressionResult | null;
 	demandFitError: string | null;
 }
@@ -125,9 +167,9 @@ export interface EvaluatedCostItem {
 }
 
 export interface CostBreakdown {
-	/** Tổng giá vốn hàng nhập tự động từ danh sách sản phẩm (thuộc Nhóm A) */
 	productsCogs: number;
-	/** Chi phí bổ sung trong Sổ quỹ theo từng nhóm */
+	/** Tổng phí vận chuyển nhập lô phát sinh từ các phiếu nhập hàng của sản phẩm */
+	batchShippingFees: number;
 	ledgerGroupA: number;
 	groupA: number;
 	groupB: number;
@@ -147,6 +189,22 @@ export interface CostBreakdown {
 	};
 }
 
+export interface PortfolioInventorySummary {
+	totalOpeningStock: number;
+	totalImportedQuantity: number;
+	totalImportBatches: number;
+	totalImportSpend: number;
+	totalAvailableStock: number;
+	totalProjectedEndingStock: number;
+	totalShortageQuantity: number;
+	totalAverageInventory: number;
+	/** Giá trị vốn đang nằm trong tồn kho cuối kỳ dự kiến */
+	endingInventoryValue: number;
+	stockoutProductCount: number;
+	lowStockProductCount: number;
+	overstockProductCount: number;
+}
+
 export interface MethodComparison {
 	bracket: [number, number];
 	bisection: RootFindingResult;
@@ -155,9 +213,7 @@ export interface MethodComparison {
 }
 
 export interface BreakEvenQuantityAnalysis {
-	/** Tổng sản lượng hòa vốn toàn cửa hàng X* (giữ nguyên cơ cấu tỷ trọng sản phẩm) */
 	breakEvenQuantity: number | null;
-	/** Doanh thu hòa vốn tương ứng R(X*) */
 	breakEvenRevenue: number | null;
 	status: 'reachable' | 'always-profitable' | 'unreachable';
 	attainmentPercent: number;
@@ -203,26 +259,23 @@ export interface PriceChartPoint {
 }
 
 export interface FinancialAnalysisResult {
+	isEmptyDemo: boolean;
 	activeProductCount: number;
 	totalProductCount: number;
 	activeCostItemCount: number;
-	/** Tổng sản lượng tiêu thụ toàn cửa hàng X = sum(x_i) */
 	effectiveQuantity: number;
-	/** Đơn giá bán bình quân gia quyền */
 	weightedAveragePrice: number;
 	revenue: number;
 	costs: CostBreakdown;
+	inventorySummary: PortfolioInventorySummary;
 	profit: number;
 	profitMarginPercent: number;
 	costToRevenuePercent: number;
 	balanceStatus: 'profit' | 'breakeven' | 'loss';
 	marginalProfit: number;
 	marginalCost: number;
-	/** Kết quả đánh giá từng sản phẩm */
 	productResults: ProductEvaluation[];
-	/** Sản phẩm đang chọn để soi đường cầu & giá tối ưu */
 	selectedProductResult: ProductEvaluation | null;
-	/** Kết quả khớp hàm cầu của sản phẩm đang chọn */
 	demandFit: RegressionResult | null;
 	demandFitError: string | null;
 	quantityBreakEven: BreakEvenQuantityAnalysis;

@@ -38,9 +38,9 @@ export const APP_SECTIONS: SectionMeta[] = [
 	},
 	{
 		id: 'inventory',
-		label: 'Kho & Điều chỉnh',
-		title: 'Kho hàng & Tham số điều chỉnh (T, Q, S)',
-		subtitle: 'Cấu hình chu kỳ nhập hàng T, lô nhập Q, quy mô điểm bán S và biên độ sai số dự báo',
+		label: 'Kho & Nhập hàng',
+		title: 'Kho hàng, Lượt nhập & Điều chỉnh (T, Q, S)',
+		subtitle: 'Dự báo tồn kho cuối kỳ, cảnh báo thiếu hàng theo từng SP, tổng hợp phiếu nhập và tham số điều chỉnh',
 		group: 'business'
 	},
 	{

@@ -9,6 +9,7 @@ import { clonePlain } from './clone';
 import {
 	evaluatePortfolioCosts,
 	evaluateProductUnitCost,
+	forecastProductInventory,
 	type VolumeSnapshot
 } from './cost-model';
 import { buildDemandModel, type DemandModelEvaluation } from './demand-model';
@@ -20,6 +21,7 @@ import type {
 	FinancialAnalysisResult,
 	FinancialScenarioInput,
 	MethodComparison,
+	PortfolioInventorySummary,
 	PriceChartPoint,
 	ProductEvaluation,
 	ProductItem,
@@ -58,15 +60,12 @@ function buildScaledSnapshot(mix: MixEntry[], totalX: number): VolumeSnapshot {
 
 function computeSnapshotRevenue(snapshot: VolumeSnapshot): number {
 	return snapshot.productVolumes.reduce(
-		(acc, item) => acc + (item.product.active ? Math.max(0, item.quantity) * Math.max(0, item.price) : 0),
+		(acc, item) =>
+			acc + (item.product.active ? Math.max(0, item.quantity) * Math.max(0, item.price) : 0),
 		0
 	);
 }
 
-/**
- * Tìm tổng sản lượng hòa vốn toàn cửa hàng X* (giữ nguyên cơ cấu tỷ trọng sản phẩm w_i)
- * bằng cách giải P(X) = R(X) - C(X) = 0 qua 3 phương pháp (Chia đôi, Dây cung, Newton-Raphson).
- */
 function solvePortfolioBreakEven(
 	input: FinancialScenarioInput,
 	mix: MixEntry[],
@@ -83,7 +82,7 @@ function solvePortfolioBreakEven(
 			safetyMarginPercent: null,
 			quantityGap: null,
 			comparison: null,
-			note: 'Cần ít nhất 1 sản phẩm đang kinh doanh có sản lượng dự kiến > 0 để tính điểm hòa vốn.'
+			note: 'Chưa có sản phẩm nào đang kinh doanh (hoặc sản lượng dự kiến = 0). Hãy thêm sản phẩm hoặc chọn dữ liệu mẫu.'
 		};
 	}
 
@@ -175,10 +174,6 @@ function solvePortfolioBreakEven(
 	};
 }
 
-/**
- * Phân tích khoảng giá hòa vốn & giá tối ưu p* cho sản phẩm đang chọn (khi bật hàm cầu D_k(p_k)),
- * giữ nguyên các sản phẩm khác ở mức dự kiến hiện tại.
- */
 function solveSelectedProductPriceAnalysis(
 	input: FinancialScenarioInput,
 	mix: MixEntry[],
@@ -291,9 +286,6 @@ function solveSelectedProductPriceAnalysis(
 	};
 }
 
-/**
- * Phân tích độ nhạy ±10% trên toàn danh mục sản phẩm và 4 nhóm chi phí A, B, C, D.
- */
 function computeSensitivity(
 	input: FinancialScenarioInput,
 	mix: MixEntry[],
@@ -349,6 +341,11 @@ function computeSensitivity(
 				for (const p of draft.products) {
 					p.unitCost *= f;
 					p.wholesaleTiers = p.wholesaleTiers.map((t) => ({ x: t.x, y: t.y * f }));
+					p.importBatches = p.importBatches.map((b) => ({
+						...b,
+						unitCost: b.unitCost * f,
+						shippingFee: b.shippingFee * f
+					}));
 				}
 				scaleGroup(draft, 'A', f);
 				return { draft, priceMul: 1, qtyMul: 1 };
@@ -401,6 +398,7 @@ function buildQuantityChartSeries(
 	totalNominalQty: number,
 	breakEvenQuantity: number | null
 ): BreakEvenChartPoint[] {
+	if (mix.length === 0 || totalNominalQty <= 0) return [];
 	const maxRef = Math.max(
 		20,
 		totalNominalQty * 1.6,
@@ -421,9 +419,12 @@ function buildQuantityChartSeries(
 }
 
 /**
- * Động cơ phân tích tài chính tổng hợp cho nhiều sản phẩm + sổ quỹ nhiều khoản chi phí (A–D).
+ * Động cơ phân tích tài chính tổng hợp cho nhiều sản phẩm (kèm tồn kho & các lượt nhập hàng)
+ * và sổ quỹ nhiều khoản chi phí (A–D).
  */
 export function analyzeFinancialBalance(input: FinancialScenarioInput): FinancialAnalysisResult {
+	const isEmptyDemo = input.products.length === 0 && input.costItems.length === 0;
+
 	const rawMix = input.products.map((product) => {
 		const demand = buildDemandModel(product);
 		const nominalQty = product.active
@@ -459,12 +460,11 @@ export function analyzeFinancialBalance(input: FinancialScenarioInput): Financia
 	const balanceStatus =
 		Math.abs(profit) <= balanceThreshold ? 'breakeven' : profit > 0 ? 'profit' : 'loss';
 
-	// Đạo hàm số: chi phí biên và lợi nhuận biên theo tổng sản lượng X (giữ cơ cấu SP)
 	const costByTotalX = (x: number) =>
 		evaluatePortfolioCosts(input, buildScaledSnapshot(mix, Math.max(0, x))).total;
 	const marginalCost =
 		totalNominalQty > 0 ? numericalDerivative(costByTotalX, Math.max(1, totalNominalQty)) : 0;
-	const marginalProfit = weightedAveragePrice - marginalCost;
+	const marginalProfit = totalNominalQty > 0 ? weightedAveragePrice - marginalCost : 0;
 
 	const quantityBreakEven = solvePortfolioBreakEven(
 		input,
@@ -473,7 +473,6 @@ export function analyzeFinancialBalance(input: FinancialScenarioInput): Financia
 		weightedAveragePrice
 	);
 
-	// Chọn sản phẩm đang active để soi đường cầu & giá tối ưu
 	const selectedEntry =
 		mix.find((m) => m.product.id === input.selectedProductId) ??
 		mix.find((m) => m.product.active) ??
@@ -486,7 +485,6 @@ export function analyzeFinancialBalance(input: FinancialScenarioInput): Financia
 		selectedEntry
 	);
 
-	// Đánh giá chi tiết từng sản phẩm + phân bổ sản lượng hòa vốn x_i* = w_i * X*
 	const effectiveBatchQ = input.adjustments.enabled
 		? Math.max(1, input.adjustments.batchQuantity)
 		: Math.max(1, totalNominalQty);
@@ -498,6 +496,7 @@ export function analyzeFinancialBalance(input: FinancialScenarioInput): Financia
 			? Math.max(effectiveBatchQ * m.share, qty)
 			: qty;
 		const effectiveUnitCost = evaluateProductUnitCost(m.product, pricingVol);
+		const inventory = forecastProductInventory(m.product, m.product.active ? qty : 0);
 		const prodRev = m.product.active ? qty * price : 0;
 		const prodCogs = m.product.active ? qty * effectiveUnitCost : 0;
 		const grossProfit = prodRev - prodCogs;
@@ -520,15 +519,50 @@ export function analyzeFinancialBalance(input: FinancialScenarioInput): Financia
 				m.product.active && quantityBreakEven.breakEvenQuantity !== null
 					? quantityBreakEven.breakEvenQuantity * m.share
 					: null,
+			inventory,
 			demandFit: m.demand.fit,
 			demandFitError: m.demand.error
 		};
 	});
 
+	// Tổng hợp dự báo tồn kho & nhập hàng toàn cửa hàng
+	const inventorySummary: PortfolioInventorySummary = productResults.reduce<PortfolioInventorySummary>(
+		(acc, p) => {
+			if (!p.active) return acc;
+			acc.totalOpeningStock += p.inventory.openingStock;
+			acc.totalImportedQuantity += p.inventory.totalImportedQuantity;
+			acc.totalImportBatches += p.inventory.importBatchCount;
+			acc.totalImportSpend += p.inventory.totalImportSpend;
+			acc.totalAvailableStock += p.inventory.availableStock;
+			acc.totalProjectedEndingStock += Math.max(0, p.inventory.projectedEndingStock);
+			acc.totalShortageQuantity += p.inventory.shortageQuantity;
+			acc.totalAverageInventory += p.inventory.averageInventory;
+			acc.endingInventoryValue +=
+				Math.max(0, p.inventory.projectedEndingStock) * p.effectiveUnitCost;
+			if (p.inventory.stockStatus === 'stockout') acc.stockoutProductCount++;
+			if (p.inventory.stockStatus === 'low') acc.lowStockProductCount++;
+			if (p.inventory.stockStatus === 'overstock') acc.overstockProductCount++;
+			return acc;
+		},
+		{
+			totalOpeningStock: 0,
+			totalImportedQuantity: 0,
+			totalImportBatches: 0,
+			totalImportSpend: 0,
+			totalAvailableStock: 0,
+			totalProjectedEndingStock: 0,
+			totalShortageQuantity: 0,
+			totalAverageInventory: 0,
+			endingInventoryValue: 0,
+			stockoutProductCount: 0,
+			lowStockProductCount: 0,
+			overstockProductCount: 0
+		}
+	);
+
 	const selectedProductResult =
 		productResults.find((p) => p.id === selectedEntry?.product.id) ?? null;
 
-	// Sai số truyền lan toàn cửa hàng
 	const errorPropagation = propagateError(
 		[
 			{
@@ -561,6 +595,11 @@ export function analyzeFinancialBalance(input: FinancialScenarioInput): Financia
 			for (const p of draft.products) {
 				p.unitCost *= vals.cogsMul;
 				p.wholesaleTiers = p.wholesaleTiers.map((t) => ({ x: t.x, y: t.y * vals.cogsMul }));
+				p.importBatches = p.importBatches.map((b) => ({
+					...b,
+					unitCost: b.unitCost * vals.cogsMul,
+					shippingFee: b.shippingFee * vals.cogsMul
+				}));
 			}
 			for (const c of draft.costItems) {
 				if (c.basis === 'fixed') c.amount *= vals.fixedMul;
@@ -585,6 +624,7 @@ export function analyzeFinancialBalance(input: FinancialScenarioInput): Financia
 	);
 
 	return {
+		isEmptyDemo,
 		activeProductCount: input.products.filter((p) => p.active).length,
 		totalProductCount: input.products.length,
 		activeCostItemCount: input.costItems.filter((c) => c.active).length,
@@ -592,6 +632,7 @@ export function analyzeFinancialBalance(input: FinancialScenarioInput): Financia
 		weightedAveragePrice,
 		revenue,
 		costs,
+		inventorySummary,
 		profit,
 		profitMarginPercent,
 		costToRevenuePercent,

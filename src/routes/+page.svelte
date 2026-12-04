@@ -14,6 +14,7 @@
 		analyzeFinancialBalance,
 		clonePlain,
 		clonePreset,
+		createBlankScenario,
 		PRESET_SCENARIOS,
 		type FinancialScenarioInput
 	} from '#lib/finance';
@@ -27,7 +28,8 @@
 
 	let activeSection: AppSection = $state('overview');
 	let mobileNavOpen: boolean = $state(false);
-	let scenario: FinancialScenarioInput = $state(clonePreset(PRESET_SCENARIOS[0].id));
+	// Dữ liệu ban đầu trống để demo; người dùng tự thêm hoặc chọn Prefill dữ liệu mẫu
+	let scenario: FinancialScenarioInput = $state(createBlankScenario());
 	let savedScenarios: FinancialScenarioInput[] = $state([]);
 	let statusNotice: string | null = $state(null);
 	let isDark: boolean = $state(false);
@@ -57,14 +59,19 @@
 
 	onMount(() => {
 		savedScenarios = loadSavedScenarios();
-		// Mặc định giao diện sáng phong cách quản trị bán hàng Sapo; chỉ chuyển tối nếu người dùng đã chọn
 		const storedTheme = window.localStorage.getItem('financial-balance-theme');
 		applyTheme(storedTheme === 'dark', false);
 	});
 
+	function handleCreateBlank() {
+		scenario = createBlankScenario();
+		activeSection = 'overview';
+		showNotice('Đã tạo kịch bản trống mới sẵn sàng demo.');
+	}
+
 	function handleSelectPreset(presetId: string) {
 		scenario = clonePreset(presetId);
-		showNotice(`Đã chuyển sang mô hình mẫu "${scenario.name}".`);
+		showNotice(`Đã nạp dữ liệu mẫu (Prefill): "${scenario.name}".`);
 	}
 
 	function handleLoadSaved(saved: FinancialScenarioInput) {
@@ -74,10 +81,11 @@
 
 	function handleSaveLocal() {
 		const isPreset = PRESET_SCENARIOS.some((p) => p.id === scenario.id);
-		if (isPreset) {
+		if (isPreset || scenario.businessType === 'blank') {
 			scenario = {
 				...clonePlain(scenario),
-				id: `local-${Date.now()}`
+				id: `local-${Date.now()}`,
+				businessType: 'custom'
 			};
 		}
 		savedScenarios = saveScenarioLocally(scenario);
@@ -112,10 +120,15 @@
 	}
 
 	function handleResetPreset() {
+		if (scenario.businessType === 'blank') {
+			scenario = createBlankScenario();
+			showNotice('Đã làm mới kịch bản trống.');
+			return;
+		}
 		const matchingPreset = PRESET_SCENARIOS.find(
 			(p) => p.id === scenario.id || p.businessType === scenario.businessType
 		);
-		scenario = clonePreset(matchingPreset?.id ?? PRESET_SCENARIOS[0].id);
+		scenario = matchingPreset ? clonePreset(matchingPreset.id) : createBlankScenario();
 		showNotice('Đã khôi phục thông số về mặc định.');
 	}
 
@@ -128,6 +141,11 @@
 			`Đã áp dụng mức giá bán tối ưu p* = ${optimalPrice.toLocaleString('vi-VN')} ₫ cho "${target.name}".`
 		);
 	}
+
+	function handleOpenProductBatches(productId: string) {
+		scenario.selectedProductId = productId;
+		activeSection = 'products';
+	}
 </script>
 
 <div class="flex min-h-screen bg-background text-foreground">
@@ -137,6 +155,7 @@
 		{savedScenarios}
 		mobileOpen={mobileNavOpen}
 		onSelectSection={(sec) => (activeSection = sec)}
+		onCreateBlank={handleCreateBlank}
 		onSelectPreset={handleSelectPreset}
 		onLoadSaved={handleLoadSaved}
 		onDeleteSaved={handleDeleteSaved}
@@ -170,6 +189,7 @@
 					bind:scenario
 					{analysis}
 					onNavigate={(sec) => (activeSection = sec)}
+					onSelectPreset={handleSelectPreset}
 					onApplyOptimalPrice={handleApplyOptimalPrice}
 				/>
 			{:else if activeSection === 'products'}
@@ -185,7 +205,11 @@
 					onOpenProducts={() => (activeSection = 'products')}
 				/>
 			{:else if activeSection === 'inventory'}
-				<InventoryScaleView bind:scenario {analysis} />
+				<InventoryScaleView
+					bind:scenario
+					{analysis}
+					onOpenProductBatches={handleOpenProductBatches}
+				/>
 			{:else if activeSection === 'reports'}
 				<CostBreakdownChart {analysis} />
 			{:else if activeSection === 'algorithms'}

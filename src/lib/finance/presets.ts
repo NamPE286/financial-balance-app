@@ -4,11 +4,42 @@ import type {
 	CostGroupCode,
 	CostLedgerItem,
 	FinancialScenarioInput,
+	ProductImportBatch,
 	ProductItem
 } from './types';
 
 /**
- * 3 mô hình cửa hàng mẫu với danh sách NHIỀU sản phẩm và Sổ quỹ NHIỀU khoản chi phí (A–D).
+ * Kịch bản trống mặc định khi mở ứng dụng để demo nhập liệu từ đầu
+ * hoặc chọn 1 trong 3 case dữ liệu mẫu (Prefill).
+ */
+export function createBlankScenario(): FinancialScenarioInput {
+	return {
+		id: `demo-blank-${Date.now()}`,
+		name: 'Kịch bản mới (Chưa có dữ liệu)',
+		businessType: 'blank',
+		description:
+			'Bắt đầu với dữ liệu trống để tự nhập sản phẩm, tồn kho, các lượt nhập hàng và phiếu chi — hoặc nạp nhanh dữ liệu mẫu (Prefill).',
+		selectedProductId: '',
+		products: [],
+		costItems: [],
+		adjustments: {
+			enabled: true,
+			importCycleDays: 15,
+			batchQuantity: 200,
+			operationScale: 1.0
+		},
+		uncertainty: {
+			pricePercent: 5,
+			quantityPercent: 10,
+			purchaseCostPercent: 5,
+			fixedCostPercent: 5
+		},
+		solverTolerance: 1e-4
+	};
+}
+
+/**
+ * 3 bộ dữ liệu mẫu (Prefill data) kèm tồn kho đầu kỳ & các lượt nhập hàng thực tế cho từng sản phẩm.
  */
 export const PRESET_SCENARIOS: FinancialScenarioInput[] = [
 	{
@@ -16,7 +47,7 @@ export const PRESET_SCENARIOS: FinancialScenarioInput[] = [
 		name: 'Cửa hàng bán lẻ thời trang',
 		businessType: 'retail',
 		description:
-			'Cửa hàng mặt phố kinh doanh nhiều dòng sản phẩm thời trang, có bảng giá sỉ nội suy và sổ chi phí chi tiết.',
+			'Cửa hàng mặt phố kinh doanh nhiều dòng sản phẩm thời trang, có tồn kho đầu kỳ, nhiều lượt nhập lô và sổ chi phí chi tiết.',
 		selectedProductId: 'ret-sp1',
 		products: [
 			{
@@ -27,8 +58,29 @@ export const PRESET_SCENARIOS: FinancialScenarioInput[] = [
 				active: true,
 				price: 340_000,
 				unitCost: 168_000,
+				stockQuantity: 85,
+				importBatches: [
+					{
+						id: 'ret-b1',
+						code: 'PN001',
+						date: '2026-12-03',
+						quantity: 100,
+						unitCost: 166_000,
+						shippingFee: 450_000,
+						note: 'Nhập đầu tháng xưởng A'
+					},
+					{
+						id: 'ret-b2',
+						code: 'PN002',
+						date: '2026-12-16',
+						quantity: 90,
+						unitCost: 172_000,
+						shippingFee: 400_000,
+						note: 'Nhập bổ sung đợt 2 (vải tăng giá nhẹ)'
+					}
+				],
 				expectedQuantity: 210,
-				useTieredWholesale: true,
+				useTieredWholesale: false,
 				interpolationMethod: 'cubic-spline',
 				wholesaleTiers: [
 					{ x: 50, y: 185_000 },
@@ -54,6 +106,18 @@ export const PRESET_SCENARIOS: FinancialScenarioInput[] = [
 				active: true,
 				price: 420_000,
 				unitCost: 215_000,
+				stockQuantity: 45,
+				importBatches: [
+					{
+						id: 'ret-b3',
+						code: 'PN003',
+						date: '2026-12-05',
+						quantity: 80,
+						unitCost: 212_000,
+						shippingFee: 350_000,
+						note: 'Nhập lô quần tây size 29-34'
+					}
+				],
 				expectedQuantity: 135,
 				useTieredWholesale: false,
 				interpolationMethod: 'piecewise-linear',
@@ -77,6 +141,26 @@ export const PRESET_SCENARIOS: FinancialScenarioInput[] = [
 				active: true,
 				price: 265_000,
 				unitCost: 122_000,
+				stockQuantity: 90,
+				importBatches: [
+					{
+						id: 'ret-b4',
+						code: 'PN004',
+						date: '2026-12-04',
+						quantity: 70,
+						unitCost: 124_000,
+						shippingFee: 250_000
+					},
+					{
+						id: 'ret-b5',
+						code: 'PN005',
+						date: '2026-12-18',
+						quantity: 80,
+						unitCost: 119_000,
+						shippingFee: 250_000,
+						note: 'Chiết khấu lô nhập lần 2'
+					}
+				],
 				expectedQuantity: 180,
 				useTieredWholesale: false,
 				interpolationMethod: 'piecewise-linear',
@@ -100,6 +184,17 @@ export const PRESET_SCENARIOS: FinancialScenarioInput[] = [
 				active: true,
 				price: 195_000,
 				unitCost: 78_000,
+				stockQuantity: 60,
+				importBatches: [
+					{
+						id: 'ret-b6',
+						code: 'PN006',
+						date: '2026-12-08',
+						quantity: 60,
+						unitCost: 76_000,
+						shippingFee: 150_000
+					}
+				],
 				expectedQuantity: 95,
 				useTieredWholesale: false,
 				interpolationMethod: 'piecewise-linear',
@@ -120,13 +215,13 @@ export const PRESET_SCENARIOS: FinancialScenarioInput[] = [
 			{
 				id: 'ret-c1',
 				code: 'PC001',
-				name: 'Phí đặt hàng & vận tải nhập lô từ xưởng',
+				name: 'Phí xử lý đơn nhập & kiểm hàng tại kho',
 				group: 'A',
 				basis: 'per_order',
-				amount: 1_200_000,
+				amount: 350_000,
 				scaleWithOperation: false,
 				active: true,
-				note: 'Tính theo số lần nhập hàng trong tháng'
+				note: 'Tính theo số lượt nhập hàng thực tế'
 			},
 			{
 				id: 'ret-c2',
@@ -258,7 +353,7 @@ export const PRESET_SCENARIOS: FinancialScenarioInput[] = [
 		name: 'Siêu thị mini khu dân cư',
 		businessType: 'minimart',
 		description:
-			'Danh mục hàng tiêu dùng quay vòng nhanh, biên lãi mỏng, chu kỳ nhập ngắn và nhiều khoản chi vận hành.',
+			'Danh mục hàng tiêu dùng quay vòng nhanh, nhập hàng nhiều lượt trong tháng và kiểm soát hao hụt.',
 		selectedProductId: 'mm-sp1',
 		products: [
 			{
@@ -269,8 +364,14 @@ export const PRESET_SCENARIOS: FinancialScenarioInput[] = [
 				active: true,
 				price: 36_000,
 				unitCost: 28_200,
+				stockQuantity: 320,
+				importBatches: [
+					{ id: 'mm-b1', code: 'PN101', date: '2026-12-02', quantity: 450, unitCost: 28_400, shippingFee: 200_000 },
+					{ id: 'mm-b2', code: 'PN102', date: '2026-12-12', quantity: 450, unitCost: 28_100, shippingFee: 200_000 },
+					{ id: 'mm-b3', code: 'PN103', date: '2026-12-22', quantity: 450, unitCost: 27_900, shippingFee: 200_000 }
+				],
 				expectedQuantity: 1_450,
-				useTieredWholesale: true,
+				useTieredWholesale: false,
 				interpolationMethod: 'piecewise-linear',
 				wholesaleTiers: [
 					{ x: 400, y: 29_500 },
@@ -296,6 +397,11 @@ export const PRESET_SCENARIOS: FinancialScenarioInput[] = [
 				active: true,
 				price: 175_000,
 				unitCost: 142_000,
+				stockQuantity: 140,
+				importBatches: [
+					{ id: 'mm-b4', code: 'PN104', date: '2026-12-05', quantity: 200, unitCost: 141_000, shippingFee: 300_000 },
+					{ id: 'mm-b5', code: 'PN105', date: '2026-12-19', quantity: 180, unitCost: 143_500, shippingFee: 300_000 }
+				],
 				expectedQuantity: 420,
 				useTieredWholesale: false,
 				interpolationMethod: 'piecewise-linear',
@@ -319,6 +425,10 @@ export const PRESET_SCENARIOS: FinancialScenarioInput[] = [
 				active: true,
 				price: 148_000,
 				unitCost: 109_000,
+				stockQuantity: 120,
+				importBatches: [
+					{ id: 'mm-b6', code: 'PN106', date: '2026-12-07', quantity: 280, unitCost: 108_000, shippingFee: 250_000 }
+				],
 				expectedQuantity: 360,
 				useTieredWholesale: false,
 				interpolationMethod: 'piecewise-linear',
@@ -342,6 +452,11 @@ export const PRESET_SCENARIOS: FinancialScenarioInput[] = [
 				active: true,
 				price: 68_000,
 				unitCost: 48_000,
+				stockQuantity: 60,
+				importBatches: [
+					{ id: 'mm-b7', code: 'PN107', date: '2026-12-01', quantity: 500, unitCost: 47_500, shippingFee: 350_000 },
+					{ id: 'mm-b8', code: 'PN108', date: '2026-12-15', quantity: 480, unitCost: 49_000, shippingFee: 350_000 }
+				],
 				expectedQuantity: 980,
 				useTieredWholesale: false,
 				interpolationMethod: 'piecewise-linear',
@@ -362,10 +477,10 @@ export const PRESET_SCENARIOS: FinancialScenarioInput[] = [
 			{
 				id: 'mm-c1',
 				code: 'PC101',
-				name: 'Phí giao nhận & bốc xếp mỗi chuyến nhập hàng',
+				name: 'Phí kiểm đếm & nhận hàng tại kho',
 				group: 'A',
 				basis: 'per_order',
-				amount: 550_000,
+				amount: 250_000,
 				scaleWithOperation: false,
 				active: true
 			},
@@ -479,7 +594,7 @@ export const PRESET_SCENARIOS: FinancialScenarioInput[] = [
 		name: 'Gian hàng Sàn TMĐT',
 		businessType: 'ecommerce',
 		description:
-			'Bán đa kênh Shopee / TikTok Shop — phí sàn, voucher, ads và hoàn đơn chiếm tỷ trọng cao.',
+			'Bán đa kênh Shopee / TikTok Shop — phí sàn, ads, hoàn đơn cao và cần theo dõi sát tồn kho tránh hụt đơn flash sale.',
 		selectedProductId: 'ec-sp1',
 		products: [
 			{
@@ -490,8 +605,13 @@ export const PRESET_SCENARIOS: FinancialScenarioInput[] = [
 				active: true,
 				price: 289_000,
 				unitCost: 132_000,
+				stockQuantity: 150,
+				importBatches: [
+					{ id: 'ec-b1', code: 'PN201', date: '2026-12-02', quantity: 200, unitCost: 134_000, shippingFee: 1_200_000 },
+					{ id: 'ec-b2', code: 'PN202', date: '2026-12-15', quantity: 180, unitCost: 129_000, shippingFee: 1_100_000 }
+				],
 				expectedQuantity: 420,
-				useTieredWholesale: true,
+				useTieredWholesale: false,
 				interpolationMethod: 'cubic-spline',
 				wholesaleTiers: [
 					{ x: 100, y: 146_000 },
@@ -517,6 +637,10 @@ export const PRESET_SCENARIOS: FinancialScenarioInput[] = [
 				active: true,
 				price: 215_000,
 				unitCost: 98_000,
+				stockQuantity: 110,
+				importBatches: [
+					{ id: 'ec-b3', code: 'PN203', date: '2026-12-06', quantity: 220, unitCost: 96_000, shippingFee: 850_000 }
+				],
 				expectedQuantity: 350,
 				useTieredWholesale: false,
 				interpolationMethod: 'piecewise-linear',
@@ -540,6 +664,10 @@ export const PRESET_SCENARIOS: FinancialScenarioInput[] = [
 				active: true,
 				price: 139_000,
 				unitCost: 54_000,
+				stockQuantity: 160,
+				importBatches: [
+					{ id: 'ec-b4', code: 'PN204', date: '2026-12-10', quantity: 200, unitCost: 52_500, shippingFee: 600_000 }
+				],
 				expectedQuantity: 310,
 				useTieredWholesale: false,
 				interpolationMethod: 'piecewise-linear',
@@ -560,10 +688,10 @@ export const PRESET_SCENARIOS: FinancialScenarioInput[] = [
 			{
 				id: 'ec-c1',
 				code: 'PC201',
-				name: 'Cước nhập khẩu chính ngạch / vận chuyển lô',
+				name: 'Phí thủ tục thông quan & xử lý mỗi lô nhập',
 				group: 'A',
 				basis: 'per_order',
-				amount: 2_200_000,
+				amount: 600_000,
 				scaleWithOperation: false,
 				active: true
 			},
@@ -659,17 +787,20 @@ export function clonePreset(id: string): FinancialScenarioInput {
 	return clonePlain(found);
 }
 
-/**
- * Tạo một sản phẩm mới với mã SKU tự sinh (pure TS factory).
- */
 export function createProductItem(
 	existingCount: number,
-	draft?: Partial<Pick<ProductItem, 'sku' | 'name' | 'category' | 'price' | 'unitCost' | 'expectedQuantity'>>
+	draft?: Partial<
+		Pick<
+			ProductItem,
+			'sku' | 'name' | 'category' | 'price' | 'unitCost' | 'expectedQuantity' | 'stockQuantity'
+		>
+	>
 ): ProductItem {
 	const nextNum = String(existingCount + 1).padStart(3, '0');
 	const price = draft?.price ?? 250_000;
 	const unitCost = draft?.unitCost ?? Math.round(price * 0.55);
 	const qty = draft?.expectedQuantity ?? 100;
+	const stock = draft?.stockQuantity ?? Math.round(qty * 0.5);
 
 	return {
 		id: `sp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -679,6 +810,8 @@ export function createProductItem(
 		active: true,
 		price,
 		unitCost,
+		stockQuantity: Math.max(0, stock),
+		importBatches: [],
 		expectedQuantity: qty,
 		useTieredWholesale: false,
 		interpolationMethod: 'piecewise-linear',
@@ -697,9 +830,29 @@ export function createProductItem(
 	};
 }
 
-/**
- * Tạo một phiếu chi mới cho Sổ quỹ với mã phiếu tự sinh (pure TS factory).
- */
+export function createImportBatch(
+	existingBatchCount: number,
+	draft: {
+		date?: string;
+		quantity: number;
+		unitCost: number;
+		shippingFee?: number;
+		note?: string;
+	}
+): ProductImportBatch {
+	const nextNum = String(existingBatchCount + 1).padStart(3, '0');
+	const today = new Date().toISOString().slice(0, 10);
+	return {
+		id: `pn-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+		code: `PN${nextNum}`,
+		date: draft.date?.trim() || today,
+		quantity: Math.max(1, draft.quantity),
+		unitCost: Math.max(0, draft.unitCost),
+		shippingFee: Math.max(0, draft.shippingFee ?? 0),
+		note: draft.note?.trim() || undefined
+	};
+}
+
 export function createCostLedgerItem(
 	existingCount: number,
 	draft: {
