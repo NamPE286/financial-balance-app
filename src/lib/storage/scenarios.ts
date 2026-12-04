@@ -2,7 +2,7 @@
  * Lưu trữ kịch bản hoàn toàn ở local (localStorage + xuất/nhập JSON).
  */
 
-import type { FinancialScenarioInput } from '#lib/finance';
+import { clonePlain, type FinancialScenarioInput } from '#lib/finance';
 
 const STORAGE_KEY = 'financial-balance-scenarios:v1';
 
@@ -20,7 +20,7 @@ export function loadSavedScenarios(): FinancialScenarioInput[] {
 
 export function saveScenarioLocally(scenario: FinancialScenarioInput): FinancialScenarioInput[] {
 	const existing = loadSavedScenarios();
-	const copy = structuredClone(scenario);
+	const copy = clonePlain(scenario);
 	const idx = existing.findIndex((s) => s.id === copy.id);
 	const next = idx >= 0 ? existing.map((s, i) => (i === idx ? copy : s)) : [copy, ...existing];
 

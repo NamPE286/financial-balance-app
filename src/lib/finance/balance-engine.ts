@@ -5,6 +5,7 @@ import {
 	numericalDerivative,
 	propagateError
 } from '#lib/math';
+import { clonePlain } from './clone';
 import { evaluateCosts } from './cost-model';
 import { buildDemandModel } from './demand-model';
 import type {
@@ -230,7 +231,7 @@ function computeSensitivity(
 			p: number;
 		}
 	) => {
-		const clone: FinancialScenarioInput = structuredClone(input);
+		const clone: FinancialScenarioInput = clonePlain(input);
 		const { draft, qty, p } = modifier(clone, effectiveQuantity, price);
 		const rev = p * qty;
 		const cost = evaluateCosts(draft, qty, p).total;
@@ -405,7 +406,7 @@ export function analyzeFinancialBalance(input: FinancialScenarioInput): Financia
 			}
 		],
 		(vals) => {
-			const draft: FinancialScenarioInput = structuredClone(input);
+			const draft: FinancialScenarioInput = clonePlain(input);
 			draft.costA.unitPurchaseCost *= vals.purchaseMultiplier;
 			draft.costA.wholesaleTiers = draft.costA.wholesaleTiers.map((t) => ({
 				x: t.x,

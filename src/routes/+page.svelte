@@ -11,6 +11,7 @@
 	import WhatIfSimulator from '#lib/components/WhatIfSimulator.svelte';
 	import {
 		analyzeFinancialBalance,
+		clonePlain,
 		clonePreset,
 		PRESET_SCENARIOS,
 		type FinancialScenarioInput
@@ -72,7 +73,7 @@
 	}
 
 	function handleLoadSaved(saved: FinancialScenarioInput) {
-		scenario = structuredClone(saved);
+		scenario = clonePlain(saved);
 		showNotice(`Đã mở kịch bản đã lưu "${saved.name}".`);
 	}
 
@@ -80,7 +81,7 @@
 		const isPreset = PRESET_SCENARIOS.some((p) => p.id === scenario.id);
 		if (isPreset) {
 			scenario = {
-				...structuredClone(scenario),
+				...clonePlain(scenario),
 				id: `local-${Date.now()}`
 			};
 		}

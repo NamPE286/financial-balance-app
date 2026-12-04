@@ -1,3 +1,4 @@
+import { clonePlain } from './clone';
 import type { FinancialScenarioInput } from './types';
 
 /**
@@ -203,5 +204,5 @@ export const PRESET_SCENARIOS: FinancialScenarioInput[] = [
 
 export function clonePreset(id: string): FinancialScenarioInput {
 	const found = PRESET_SCENARIOS.find((p) => p.id === id) ?? PRESET_SCENARIOS[0];
-	return structuredClone(found);
+	return clonePlain(found);
 }

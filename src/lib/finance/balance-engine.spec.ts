@@ -52,4 +52,12 @@ describe('Financial Balance Engine', () => {
 		expect(result.sensitivity.length).toBe(6);
 		expect(result.sensitivity[0].swing).toBeGreaterThanOrEqual(result.sensitivity[1].swing);
 	});
+
+	it('handles reactive Proxy inputs (Svelte 5 $state) without throwing DataCloneError', () => {
+		const raw = clonePreset('preset-retail');
+		const proxied = new Proxy(raw, {});
+		const result = analyzeFinancialBalance(proxied);
+		expect(result.revenue).toBeGreaterThan(0);
+		expect(result.quantityBreakEven.breakEvenQuantity).not.toBeNull();
+	});
 });
