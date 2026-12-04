@@ -48,6 +48,7 @@ function solveQuantityBreakEven(
 		return {
 			breakEvenQuantity: 0,
 			status: 'always-profitable',
+			attainmentPercent: 100,
 			safetyMarginPercent: 100,
 			quantityGap: effectiveQuantity,
 			comparison: null,
@@ -69,6 +70,7 @@ function solveQuantityBreakEven(
 		return {
 			breakEvenQuantity: null,
 			status: 'unreachable',
+			attainmentPercent: 0,
 			safetyMarginPercent: null,
 			quantityGap: null,
 			comparison: null,
@@ -92,6 +94,7 @@ function solveQuantityBreakEven(
 		return {
 			breakEvenQuantity: null,
 			status: 'unreachable',
+			attainmentPercent: 0,
 			safetyMarginPercent: null,
 			quantityGap: null,
 			comparison,
@@ -100,12 +103,14 @@ function solveQuantityBreakEven(
 	}
 
 	const quantityGap = effectiveQuantity - root;
+	const attainmentPercent = root > 1e-9 ? (effectiveQuantity / root) * 100 : 100;
 	const safetyMarginPercent =
 		effectiveQuantity > 1e-9 ? ((effectiveQuantity - root) / effectiveQuantity) * 100 : null;
 
 	return {
 		breakEvenQuantity: root,
 		status: 'reachable',
+		attainmentPercent,
 		safetyMarginPercent,
 		quantityGap,
 		comparison,

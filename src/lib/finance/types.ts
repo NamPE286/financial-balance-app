@@ -129,6 +129,8 @@ export interface MethodComparison {
 export interface BreakEvenQuantityAnalysis {
 	breakEvenQuantity: number | null;
 	status: 'reachable' | 'always-profitable' | 'unreachable';
+	/** Tỷ lệ hoàn thành mục tiêu hòa vốn = (x_dự_kiến / x*) * 100 (%) */
+	attainmentPercent: number;
 	/** Biên an toàn = (x_dự_kiến - x*) / x_dự_kiến (%) */
 	safetyMarginPercent: number | null;
 	/** Chênh lệch sản lượng so với điểm hòa vốn */

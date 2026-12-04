@@ -1,14 +1,15 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
-	import { Tabs, TabsContent, TabsList, TabsTrigger } from '#lib/components/ui/tabs/index.js';
 	import AlgorithmInspector from '#lib/components/AlgorithmInspector.svelte';
-	import BalanceHeader from '#lib/components/BalanceHeader.svelte';
-	import BreakEvenChart from '#lib/components/BreakEvenChart.svelte';
 	import CostBreakdownChart from '#lib/components/CostBreakdownChart.svelte';
-	import InputPanel from '#lib/components/InputPanel.svelte';
-	import SummaryCards from '#lib/components/SummaryCards.svelte';
-	import WhatIfSimulator from '#lib/components/WhatIfSimulator.svelte';
+	import CostsLedgerView from '#lib/components/CostsLedgerView.svelte';
+	import InventoryScaleView from '#lib/components/InventoryScaleView.svelte';
+	import OverviewView from '#lib/components/OverviewView.svelte';
+	import ProductsPricingView from '#lib/components/ProductsPricingView.svelte';
+	import SapoSidebar from '#lib/components/SapoSidebar.svelte';
+	import SapoTopbar from '#lib/components/SapoTopbar.svelte';
+	import { APP_SECTIONS, type AppSection } from '#lib/components/nav-types.js';
 	import {
 		analyzeFinancialBalance,
 		clonePlain,
@@ -24,6 +25,8 @@
 		saveScenarioLocally
 	} from '#lib/storage/scenarios.js';
 
+	let activeSection: AppSection = $state('overview');
+	let mobileNavOpen: boolean = $state(false);
 	let scenario: FinancialScenarioInput = $state(clonePreset(PRESET_SCENARIOS[0].id));
 	let savedScenarios: FinancialScenarioInput[] = $state([]);
 	let statusNotice: string | null = $state(null);
@@ -31,6 +34,9 @@
 
 	// Toàn bộ tính toán chạy qua module TypeScript thuần (zero logic trong Svelte)
 	let analysis = $derived(analyzeFinancialBalance(scenario));
+	let currentSectionMeta = $derived(
+		APP_SECTIONS.find((s) => s.id === activeSection) ?? APP_SECTIONS[0]
+	);
 
 	function showNotice(message: string) {
 		statusNotice = message;
@@ -39,37 +45,26 @@
 		}, 3500);
 	}
 
-	function applyTheme(dark: boolean) {
+	function applyTheme(dark: boolean, persist = true) {
 		isDark = dark;
 		const root = document.documentElement;
 		root.classList.toggle('dark', dark);
 		root.classList.toggle('light', !dark);
-		window.localStorage.setItem('financial-balance-theme', dark ? 'dark' : 'light');
+		if (persist) {
+			window.localStorage.setItem('financial-balance-theme', dark ? 'dark' : 'light');
+		}
 	}
 
 	onMount(() => {
 		savedScenarios = loadSavedScenarios();
+		// Mặc định giao diện sáng phong cách quản trị bán hàng Sapo; chỉ chuyển tối nếu người dùng đã chọn
 		const storedTheme = window.localStorage.getItem('financial-balance-theme');
-		const media = window.matchMedia('(prefers-color-scheme: dark)');
-
-		if (storedTheme === 'dark' || storedTheme === 'light') {
-			applyTheme(storedTheme === 'dark');
-		} else {
-			applyTheme(media.matches);
-		}
-
-		const handleSystemChange = (event: MediaQueryListEvent) => {
-			if (!window.localStorage.getItem('financial-balance-theme')) {
-				applyTheme(event.matches);
-			}
-		};
-		media.addEventListener('change', handleSystemChange);
-		return () => media.removeEventListener('change', handleSystemChange);
+		applyTheme(storedTheme === 'dark', false);
 	});
 
 	function handleSelectPreset(presetId: string) {
 		scenario = clonePreset(presetId);
-		showNotice(`Đã tải mô hình mẫu "${scenario.name}".`);
+		showNotice(`Đã chuyển sang mô hình mẫu "${scenario.name}".`);
 	}
 
 	function handleLoadSaved(saved: FinancialScenarioInput) {
@@ -86,7 +81,7 @@
 			};
 		}
 		savedScenarios = saveScenarioLocally(scenario);
-		showNotice(`Đã lưu kịch bản "${scenario.name}" vào trình duyệt (localStorage).`);
+		showNotice(`Đã lưu kịch bản "${scenario.name}" vào bộ nhớ local.`);
 	}
 
 	function handleDeleteSaved(id: string) {
@@ -130,61 +125,63 @@
 	}
 </script>
 
-<BalanceHeader
-	activeScenario={scenario}
-	{savedScenarios}
-	{isDark}
-	onSelectPreset={handleSelectPreset}
-	onLoadSaved={handleLoadSaved}
-	onSaveLocal={handleSaveLocal}
-	onDeleteSaved={handleDeleteSaved}
-	onExportJson={handleExportJson}
-	onImportJson={handleImportJson}
-	onResetPreset={handleResetPreset}
-	onToggleTheme={() => applyTheme(!isDark)}
-/>
+<div class="flex min-h-screen bg-background text-foreground">
+	<SapoSidebar
+		{activeSection}
+		activeScenario={scenario}
+		{savedScenarios}
+		mobileOpen={mobileNavOpen}
+		onSelectSection={(sec) => (activeSection = sec)}
+		onSelectPreset={handleSelectPreset}
+		onLoadSaved={handleLoadSaved}
+		onDeleteSaved={handleDeleteSaved}
+		onCloseMobile={() => (mobileNavOpen = false)}
+	/>
 
-<main class="mx-auto max-w-[1440px] space-y-5 px-4 py-5 sm:px-6">
-	{#if statusNotice}
-		<Alert role="status" aria-live="polite" class="py-2.5">
-			<AlertDescription class="text-xs">{statusNotice}</AlertDescription>
-		</Alert>
-	{/if}
+	<div class="flex min-w-0 flex-1 flex-col">
+		<SapoTopbar
+			section={currentSectionMeta}
+			{scenario}
+			{analysis}
+			{isDark}
+			onOpenMobileNav={() => (mobileNavOpen = true)}
+			onJumpOverview={() => (activeSection = 'overview')}
+			onSaveLocal={handleSaveLocal}
+			onExportJson={handleExportJson}
+			onImportJson={handleImportJson}
+			onResetPreset={handleResetPreset}
+			onToggleTheme={() => applyTheme(!isDark, true)}
+		/>
 
-	<!-- 4 THẺ KPI TỔNG QUAN -->
-	<SummaryCards {scenario} {analysis} />
+		<main class="mx-auto w-full max-w-[1360px] flex-1 space-y-4 p-4 sm:p-6">
+			{#if statusNotice}
+				<Alert role="status" aria-live="polite" class="border-primary/30 bg-card py-2.5">
+					<AlertDescription class="text-xs font-medium">{statusNotice}</AlertDescription>
+				</Alert>
+			{/if}
 
-	<!-- THANH TRƯỢT GIẢ LẬP NHANH -->
-	<WhatIfSimulator bind:scenario {analysis} />
-
-	<!-- BỐ CỤC CHÍNH 2 CỘT: NHẬP LIỆU (TRÁI) + PHÂN TÍCH & BIỂU ĐỒ (PHẢI) -->
-	<div class="grid items-start gap-5 xl:grid-cols-[430px_1fr]">
-		<InputPanel bind:scenario {analysis} />
-
-		<section aria-label="Kết quả phân tích và biểu đồ" class="min-w-0 space-y-4">
-			<Tabs value="charts" class="w-full">
-				<TabsList class="grid w-full grid-cols-3 sm:w-fit">
-					<TabsTrigger value="charts" class="text-xs">Biểu đồ Cán cân</TabsTrigger>
-					<TabsTrigger value="breakdown" class="text-xs">Chi phí & Độ nhạy</TabsTrigger>
-					<TabsTrigger value="algorithms" class="text-xs">Chi tiết Phương pháp tính</TabsTrigger>
-				</TabsList>
-
-				<TabsContent value="charts" class="mt-4">
-					<BreakEvenChart
-						{scenario}
-						{analysis}
-						onApplyOptimalPrice={handleApplyOptimalPrice}
-					/>
-				</TabsContent>
-
-				<TabsContent value="breakdown" class="mt-4">
-					<CostBreakdownChart {analysis} />
-				</TabsContent>
-
-				<TabsContent value="algorithms" class="mt-4">
-					<AlgorithmInspector {analysis} />
-				</TabsContent>
-			</Tabs>
-		</section>
+			{#if activeSection === 'overview'}
+				<OverviewView
+					bind:scenario
+					{analysis}
+					onNavigate={(sec) => (activeSection = sec)}
+					onApplyOptimalPrice={handleApplyOptimalPrice}
+				/>
+			{:else if activeSection === 'products'}
+				<ProductsPricingView
+					bind:scenario
+					{analysis}
+					onApplyOptimalPrice={handleApplyOptimalPrice}
+				/>
+			{:else if activeSection === 'costs'}
+				<CostsLedgerView bind:scenario {analysis} />
+			{:else if activeSection === 'inventory'}
+				<InventoryScaleView bind:scenario {analysis} />
+			{:else if activeSection === 'reports'}
+				<CostBreakdownChart {analysis} />
+			{:else if activeSection === 'algorithms'}
+				<AlgorithmInspector {analysis} />
+			{/if}
+		</main>
 	</div>
-</main>
+</div>

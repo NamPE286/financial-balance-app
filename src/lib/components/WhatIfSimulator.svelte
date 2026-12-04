@@ -28,18 +28,18 @@
 	});
 </script>
 
-<Card>
-	<CardHeader class="pb-3">
+<Card class="border shadow-none">
+	<CardHeader class="border-b px-5 py-3.5">
 		<div class="flex items-center gap-2">
-			<SlidersHorizontal class="size-4 text-muted-foreground" aria-hidden="true" />
-			<CardTitle class="text-sm">Giả lập nhanh (What-if)</CardTitle>
+			<SlidersHorizontal class="size-4 text-primary" aria-hidden="true" />
+			<CardTitle class="text-sm font-semibold">Giả lập nhanh kịch bản (What-if)</CardTitle>
 		</div>
 		<CardDescription class="text-xs">
 			Kéo thanh trượt để quan sát cán cân lợi nhuận và điểm hòa vốn thay đổi theo thời gian thực
 		</CardDescription>
 	</CardHeader>
 
-	<CardContent class="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+	<CardContent class="grid gap-5 p-5 sm:grid-cols-2 lg:grid-cols-4">
 		<!-- Giá bán p -->
 		<div class="space-y-2">
 			<div class="flex items-center justify-between text-xs">

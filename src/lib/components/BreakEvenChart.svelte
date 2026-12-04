@@ -16,10 +16,11 @@
 	interface Props {
 		scenario: FinancialScenarioInput;
 		analysis: FinancialAnalysisResult;
+		mode?: 'both' | 'quantity' | 'price';
 		onApplyOptimalPrice: (optimalPrice: number) => void;
 	}
 
-	let { scenario, analysis, onApplyOptimalPrice }: Props = $props();
+	let { scenario, analysis, mode = 'both', onApplyOptimalPrice }: Props = $props();
 
 	let beLayout = $derived(
 		computeBreakEvenChartLayout(
@@ -45,8 +46,9 @@
 </script>
 
 <div class="grid gap-4">
-	<!-- BIỂU ĐỒ 1: CÁN CÂN DOANH THU R(x), CHI PHÍ C(x) & ĐIỂM HÒA VỐN x* -->
-	<Card>
+	{#if mode === 'both' || mode === 'quantity'}
+		<!-- BIỂU ĐỒ 1: CÁN CÂN DOANH THU R(x), CHI PHÍ C(x) & ĐIỂM HÒA VỐN x* -->
+		<Card class="border shadow-none">
 		<CardHeader class="pb-2">
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				<div>
@@ -206,10 +208,11 @@
 			</svg>
 		</CardContent>
 	</Card>
+	{/if}
 
 	<!-- BIỂU ĐỒ 2: LỢI NHUẬN P(p) & HÀM CẦU D(p) THEO GIÁ BÁN -->
-	{#if priceLayout}
-		<Card>
+	{#if (mode === 'both' || mode === 'price') && priceLayout}
+		<Card class="border shadow-none">
 			<CardHeader class="pb-2">
 				<div class="flex flex-wrap items-center justify-between gap-2">
 					<div>
