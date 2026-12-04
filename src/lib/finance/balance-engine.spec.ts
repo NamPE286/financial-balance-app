@@ -124,4 +124,29 @@ describe('Multi-Product, Inventory Batches & Cashbook Engine', () => {
 		expect(result.revenue).toBeGreaterThan(0);
 		expect(result.quantityBreakEven.breakEvenQuantity).not.toBeNull();
 	});
+
+	it('scopes product-linked cost vouchers strictly to the target product', () => {
+		const blank = createBlankScenario();
+		const p1 = createProductItem(0, { name: 'SP1', price: 200_000, unitCost: 100_000, expectedQuantity: 100 });
+		const p2 = createProductItem(1, { name: 'SP2', price: 300_000, unitCost: 150_000, expectedQuantity: 50 });
+		blank.products = [p1, p2];
+		blank.costItems = [
+			createCostLedgerItem(0, {
+				name: 'Bao bì riêng SP1',
+				group: 'B',
+				basis: 'per_unit',
+				amount: 10_000,
+				productId: p1.id
+			})
+		];
+
+		const res = analyzeFinancialBalance(blank);
+		const eval1 = res.productResults.find((p) => p.id === p1.id)!;
+		const eval2 = res.productResults.find((p) => p.id === p2.id)!;
+
+		// 100 sp * 10.000 đ = 1.000.000 đ chỉ tính cho SP1, không cộng vào SP2
+		expect(eval1.directExpenses).toBe(1_000_000);
+		expect(eval2.directExpenses).toBe(0);
+		expect(res.costs.groupB).toBe(1_000_000);
+	});
 });

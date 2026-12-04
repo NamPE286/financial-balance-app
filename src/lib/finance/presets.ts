@@ -861,6 +861,7 @@ export function createCostLedgerItem(
 		basis: CostBasisType;
 		amount: number;
 		scaleWithOperation?: boolean;
+		productId?: string;
 		note?: string;
 	}
 ): CostLedgerItem {
@@ -874,6 +875,7 @@ export function createCostLedgerItem(
 		amount: Math.max(0, draft.amount),
 		scaleWithOperation: draft.scaleWithOperation ?? draft.basis === 'fixed',
 		active: true,
+		productId: draft.productId || undefined,
 		note: draft.note?.trim() || undefined
 	};
 }

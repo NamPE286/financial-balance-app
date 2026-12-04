@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
-	import AlgorithmInspector from '#lib/components/AlgorithmInspector.svelte';
-	import CostBreakdownChart from '#lib/components/CostBreakdownChart.svelte';
 	import CostsLedgerView from '#lib/components/CostsLedgerView.svelte';
 	import InventoryScaleView from '#lib/components/InventoryScaleView.svelte';
 	import OverviewView from '#lib/components/OverviewView.svelte';
+	import ProductDetailView from '#lib/components/ProductDetailView.svelte';
 	import ProductsPricingView from '#lib/components/ProductsPricingView.svelte';
+	import ReportsView from '#lib/components/ReportsView.svelte';
 	import SapoSidebar from '#lib/components/SapoSidebar.svelte';
 	import SapoTopbar from '#lib/components/SapoTopbar.svelte';
 	import { APP_SECTIONS, type AppSection } from '#lib/components/nav-types.js';
@@ -28,13 +28,12 @@
 
 	let activeSection: AppSection = $state('overview');
 	let mobileNavOpen: boolean = $state(false);
-	// Dữ liệu ban đầu trống để demo; người dùng tự thêm hoặc chọn Prefill dữ liệu mẫu
 	let scenario: FinancialScenarioInput = $state(createBlankScenario());
 	let savedScenarios: FinancialScenarioInput[] = $state([]);
 	let statusNotice: string | null = $state(null);
 	let isDark: boolean = $state(false);
 
-	// Toàn bộ tính toán chạy qua module TypeScript thuần (zero logic trong Svelte)
+	// Toàn bộ tính toán chỉ dùng ở trang Báo cáo & Trang Thông tin sản phẩm (thuần TypeScript)
 	let analysis = $derived(analyzeFinancialBalance(scenario));
 	let currentSectionMeta = $derived(
 		APP_SECTIONS.find((s) => s.id === activeSection) ?? APP_SECTIONS[0]
@@ -142,13 +141,13 @@
 		);
 	}
 
-	function handleOpenProductBatches(productId: string) {
+	function handleOpenProductDetail(productId: string) {
 		scenario.selectedProductId = productId;
-		activeSection = 'products';
+		activeSection = 'product-detail';
 	}
 </script>
 
-<div class="flex min-h-screen bg-background text-foreground">
+<div class="min-h-screen bg-background text-foreground">
 	<SapoSidebar
 		{activeSection}
 		activeScenario={scenario}
@@ -162,14 +161,14 @@
 		onCloseMobile={() => (mobileNavOpen = false)}
 	/>
 
-	<div class="flex min-w-0 flex-1 flex-col">
+	<!-- Offset đúng w-60 (240px) trên desktop cho Fixed Sidebar -->
+	<div class="flex min-h-screen min-w-0 flex-col lg:pl-60">
 		<SapoTopbar
 			section={currentSectionMeta}
 			{scenario}
-			{analysis}
 			{isDark}
 			onOpenMobileNav={() => (mobileNavOpen = true)}
-			onJumpOverview={() => (activeSection = 'overview')}
+			onOpenReports={() => (activeSection = 'reports')}
 			onSaveLocal={handleSaveLocal}
 			onExportJson={handleExportJson}
 			onImportJson={handleImportJson}
@@ -187,33 +186,36 @@
 			{#if activeSection === 'overview'}
 				<OverviewView
 					bind:scenario
-					{analysis}
 					onNavigate={(sec) => (activeSection = sec)}
 					onSelectPreset={handleSelectPreset}
-					onApplyOptimalPrice={handleApplyOptimalPrice}
 				/>
 			{:else if activeSection === 'products'}
 				<ProductsPricingView
 					bind:scenario
+					onOpenProductDetail={handleOpenProductDetail}
+				/>
+			{:else if activeSection === 'product-detail'}
+				<ProductDetailView
+					bind:scenario
 					{analysis}
+					onBackToProducts={() => (activeSection = 'products')}
 					onApplyOptimalPrice={handleApplyOptimalPrice}
 				/>
 			{:else if activeSection === 'costs'}
-				<CostsLedgerView
-					bind:scenario
-					{analysis}
-					onOpenProducts={() => (activeSection = 'products')}
-				/>
+				<CostsLedgerView bind:scenario />
 			{:else if activeSection === 'inventory'}
 				<InventoryScaleView
 					bind:scenario
-					{analysis}
-					onOpenProductBatches={handleOpenProductBatches}
+					onOpenProductDetail={handleOpenProductDetail}
 				/>
 			{:else if activeSection === 'reports'}
-				<CostBreakdownChart {analysis} />
-			{:else if activeSection === 'algorithms'}
-				<AlgorithmInspector {analysis} />
+				<ReportsView
+					bind:scenario
+					{analysis}
+					onOpenProductDetail={handleOpenProductDetail}
+					onGoToOverview={() => (activeSection = 'overview')}
+					onApplyOptimalPrice={handleApplyOptimalPrice}
+				/>
 			{/if}
 		</main>
 	</div>

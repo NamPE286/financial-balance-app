@@ -18,12 +18,12 @@ export const COST_GROUP_LABELS: Record<CostGroupCode, string> = {
 };
 
 export const COST_BASIS_LABELS: Record<CostBasisType, string> = {
-	fixed: 'Cố định / tháng (VND)',
-	per_unit: 'Theo sản lượng (VND/sp)',
-	percent_revenue: 'Theo % doanh thu (% DT)',
-	per_order: 'Theo lần nhập hàng (VND/lần)',
-	per_inventory: 'Theo tồn kho BQ (VND/sp tồn)',
-	percent_cogs: 'Theo % giá vốn (% COGS)'
+	fixed: 'Cố định / tháng',
+	per_unit: 'Theo sản lượng',
+	percent_revenue: '% Doanh thu',
+	per_order: 'Theo lượt nhập',
+	per_inventory: 'Theo tồn kho BQ',
+	percent_cogs: '% Giá vốn'
 };
 
 /**
@@ -207,15 +207,49 @@ export function evaluatePortfolioCosts(
 			? effectiveBatchQ / 2 + (totalQuantity * cycleDays) / 60
 			: totalQuantity * 0.25;
 
+	const perProductMetrics = new Map<
+		string,
+		{
+			quantity: number;
+			revenue: number;
+			cogs: number;
+			orders: number;
+			avgInventory: number;
+			active: boolean;
+		}
+	>();
+
 	for (const item of snapshot.productVolumes) {
-		if (!item.product.active) continue;
+		if (!item.product.active) {
+			perProductMetrics.set(item.product.id, {
+				quantity: 0,
+				revenue: 0,
+				cogs: 0,
+				orders: 0,
+				avgInventory: 0,
+				active: false
+			});
+			continue;
+		}
 		const qty = Math.max(0, item.quantity);
+		const price = Math.max(0, item.price);
 		const share = totalQuantity > 1e-9 ? qty / totalQuantity : 0;
 		const productPricingVol = adjustments.enabled
 			? Math.max(effectiveBatchQ * share, qty)
 			: qty;
 		const unitCost = evaluateProductUnitCost(item.product, productPricingVol);
-		productsCogs += qty * unitCost;
+		const prodCogs = qty * unitCost;
+		const inv = forecastProductInventory(item.product, qty);
+		productsCogs += prodCogs;
+
+		perProductMetrics.set(item.product.id, {
+			quantity: qty,
+			revenue: qty * price,
+			cogs: prodCogs,
+			orders: inv.importBatchCount > 0 ? inv.importBatchCount : ordersPerMonth * share,
+			avgInventory: inv.averageInventory,
+			active: true
+		});
 	}
 
 	const groupTotals: Record<CostGroupCode, number> = {
@@ -233,25 +267,36 @@ export function evaluatePortfolioCosts(
 		if (entry.active) {
 			const val = Math.max(0, entry.amount);
 			const sMul = entry.scaleWithOperation ? scaleMultiplier : 1;
-			switch (entry.basis) {
-				case 'fixed':
-					computed = val * sMul;
-					break;
-				case 'per_unit':
-					computed = totalQuantity * val;
-					break;
-				case 'percent_revenue':
-					computed = totalRevenue * (val / 100);
-					break;
-				case 'per_order':
-					computed = ordersPerMonth * val;
-					break;
-				case 'per_inventory':
-					computed = averageInventory * val;
-					break;
-				case 'percent_cogs':
-					computed = productsCogs * (val / 100);
-					break;
+			const scoped = entry.productId ? perProductMetrics.get(entry.productId) : undefined;
+
+			// Nếu phiếu chi gắn riêng cho 1 SP đang tạm ngừng thì không tính chi phí
+			if (!entry.productId || scoped?.active) {
+				const baseQty = scoped ? scoped.quantity : totalQuantity;
+				const baseRev = scoped ? scoped.revenue : totalRevenue;
+				const baseCogs = scoped ? scoped.cogs : productsCogs;
+				const baseOrders = scoped ? scoped.orders : ordersPerMonth;
+				const baseInv = scoped ? scoped.avgInventory : averageInventory;
+
+				switch (entry.basis) {
+					case 'fixed':
+						computed = val * sMul;
+						break;
+					case 'per_unit':
+						computed = baseQty * val;
+						break;
+					case 'percent_revenue':
+						computed = baseRev * (val / 100);
+						break;
+					case 'per_order':
+						computed = baseOrders * val;
+						break;
+					case 'per_inventory':
+						computed = baseInv * val;
+						break;
+					case 'percent_cogs':
+						computed = baseCogs * (val / 100);
+						break;
+				}
 			}
 		}
 
@@ -269,6 +314,7 @@ export function evaluatePortfolioCosts(
 			amount: entry.amount,
 			active: entry.active,
 			scaleWithOperation: entry.scaleWithOperation,
+			productId: entry.productId,
 			computedCost: computed,
 			note: entry.note
 		});

@@ -70,6 +70,8 @@ export interface CostLedgerItem {
 	amount: number;
 	scaleWithOperation: boolean;
 	active: boolean;
+	/** Nếu có giá trị: chi phí gắn riêng cho sản phẩm này; nếu rỗng: chi phí chung toàn cửa hàng */
+	productId?: string;
 	note?: string;
 }
 
@@ -143,7 +145,11 @@ export interface ProductEvaluation {
 	effectiveUnitCost: number;
 	revenue: number;
 	cogs: number;
+	/** Chi phí trực tiếp gắn riêng cho sản phẩm (phiếu chi gắn productId + phí VC lô nhập) */
+	directExpenses: number;
 	grossProfit: number;
+	/** Lợi nhuận đóng góp sau giá vốn và chi phí riêng của sản phẩm */
+	netContribution: number;
 	grossMarginPercent: number;
 	revenueSharePercent: number;
 	breakEvenQuantity: number | null;
@@ -161,6 +167,7 @@ export interface EvaluatedCostItem {
 	amount: number;
 	active: boolean;
 	scaleWithOperation: boolean;
+	productId?: string;
 	computedCost: number;
 	sharePercent: number;
 	note?: string;

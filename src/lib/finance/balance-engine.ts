@@ -499,7 +499,12 @@ export function analyzeFinancialBalance(input: FinancialScenarioInput): Financia
 		const inventory = forecastProductInventory(m.product, m.product.active ? qty : 0);
 		const prodRev = m.product.active ? qty * price : 0;
 		const prodCogs = m.product.active ? qty * effectiveUnitCost : 0;
+		const productScopedCosts = costs.evaluatedItems
+			.filter((c) => c.productId === m.product.id)
+			.reduce((sum, c) => sum + c.computedCost, 0);
+		const directExpenses = (m.product.active ? inventory.totalBatchShippingFee : 0) + productScopedCosts;
 		const grossProfit = prodRev - prodCogs;
+		const netContribution = grossProfit - directExpenses;
 
 		return {
 			id: m.product.id,
@@ -512,7 +517,9 @@ export function analyzeFinancialBalance(input: FinancialScenarioInput): Financia
 			effectiveUnitCost,
 			revenue: prodRev,
 			cogs: prodCogs,
+			directExpenses,
 			grossProfit,
+			netContribution,
 			grossMarginPercent: prodRev > 1e-9 ? (grossProfit / prodRev) * 100 : 0,
 			revenueSharePercent: revenue > 1e-9 ? (prodRev / revenue) * 100 : 0,
 			breakEvenQuantity:

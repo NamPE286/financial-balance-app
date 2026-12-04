@@ -3,7 +3,7 @@
 	import { APP_SECTIONS, type AppSection } from './nav-types.js';
 	import {
 		BarChart3,
-		Calculator,
+		Box,
 		FilePlus2,
 		LayoutDashboard,
 		Package,
@@ -41,8 +41,8 @@
 		onCloseMobile
 	}: Props = $props();
 
-	const businessItems = APP_SECTIONS.filter((s) => s.group === 'business');
-	const analyticsItems = APP_SECTIONS.filter((s) => s.group === 'analytics');
+	const operationItems = APP_SECTIONS.filter((s) => s.group === 'operations');
+	const reportItems = APP_SECTIONS.filter((s) => s.group === 'reports');
 
 	function pickSection(section: AppSection) {
 		onSelectSection(section);
@@ -74,8 +74,9 @@
 	></button>
 {/if}
 
+<!-- Fixed Sidebar trên desktop (h-dvh cố định khi cuộn nội dung chính) -->
 <aside
-	class={`fixed inset-y-0 left-0 z-40 flex w-60 flex-col bg-sidebar text-sidebar-foreground transition-transform duration-200 lg:static lg:translate-x-0 ${
+	class={`fixed inset-y-0 left-0 z-40 flex h-dvh w-60 flex-col bg-sidebar text-sidebar-foreground transition-transform duration-200 lg:translate-x-0 ${
 		mobileOpen ? 'translate-x-0' : '-translate-x-full'
 	}`}
 >
@@ -109,10 +110,10 @@
 	<nav aria-label="Điều hướng chính" class="flex-1 space-y-5 overflow-y-auto px-2.5 py-4">
 		<div>
 			<div class="mb-1.5 px-2.5 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
-				Quản lý bán hàng
+				Quản lý & Nhập liệu
 			</div>
 			<ul class="space-y-0.5">
-				{#each businessItems as item (item.id)}
+				{#each operationItems as item (item.id)}
 					{@const isActive = activeSection === item.id}
 					<li>
 						<button
@@ -136,6 +137,8 @@
 								<LayoutDashboard class="size-4 shrink-0" aria-hidden="true" />
 							{:else if item.id === 'products'}
 								<Package class="size-4 shrink-0" aria-hidden="true" />
+							{:else if item.id === 'product-detail'}
+								<Box class="size-4 shrink-0" aria-hidden="true" />
 							{:else if item.id === 'costs'}
 								<ReceiptText class="size-4 shrink-0" aria-hidden="true" />
 							{:else}
@@ -150,10 +153,10 @@
 
 		<div>
 			<div class="mb-1.5 px-2.5 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
-				Báo cáo & Phương pháp tính
+				Tính toán & Phân tích
 			</div>
 			<ul class="space-y-0.5">
-				{#each analyticsItems as item (item.id)}
+				{#each reportItems as item (item.id)}
 					{@const isActive = activeSection === item.id}
 					<li>
 						<button
@@ -172,12 +175,7 @@
 									aria-hidden="true"
 								></span>
 							{/if}
-
-							{#if item.id === 'reports'}
-								<BarChart3 class="size-4 shrink-0" aria-hidden="true" />
-							{:else}
-								<Calculator class="size-4 shrink-0" aria-hidden="true" />
-							{/if}
+							<BarChart3 class="size-4 shrink-0" aria-hidden="true" />
 							<span class="truncate">{item.label}</span>
 						</button>
 					</li>
@@ -266,7 +264,7 @@
 	</nav>
 
 	<!-- Footer Badge -->
-	<div class="border-t border-sidebar-border px-4 py-3 text-[11px] text-slate-400">
+	<div class="shrink-0 border-t border-sidebar-border px-4 py-3 text-[11px] text-slate-400">
 		<div class="flex items-center justify-between">
 			<span>Chạy 100% Local</span>
 			<span class="inline-flex items-center gap-1 text-emerald-400">
