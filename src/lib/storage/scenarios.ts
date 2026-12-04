@@ -1,10 +1,17 @@
 /**
  * Lưu trữ kịch bản hoàn toàn ở local (localStorage + xuất/nhập JSON).
+ * Sử dụng schema v2 hỗ trợ danh sách nhiều sản phẩm và sổ quỹ nhiều khoản chi phí.
  */
 
 import { clonePlain, type FinancialScenarioInput } from '#lib/finance';
 
-const STORAGE_KEY = 'financial-balance-scenarios:v1';
+const STORAGE_KEY = 'financial-balance-scenarios:v2';
+
+function isValidScenarioV2(data: unknown): data is FinancialScenarioInput {
+	if (!data || typeof data !== 'object') return false;
+	const candidate = data as Partial<FinancialScenarioInput>;
+	return Array.isArray(candidate.products) && Array.isArray(candidate.costItems);
+}
 
 export function loadSavedScenarios(): FinancialScenarioInput[] {
 	if (typeof window === 'undefined') return [];
@@ -12,7 +19,7 @@ export function loadSavedScenarios(): FinancialScenarioInput[] {
 		const raw = window.localStorage.getItem(STORAGE_KEY);
 		if (!raw) return [];
 		const parsed = JSON.parse(raw);
-		return Array.isArray(parsed) ? (parsed as FinancialScenarioInput[]) : [];
+		return Array.isArray(parsed) ? parsed.filter(isValidScenarioV2) : [];
 	} catch {
 		return [];
 	}
@@ -39,13 +46,15 @@ export function deleteLocalScenario(id: string): FinancialScenarioInput[] {
 }
 
 export function exportScenarioAsJson(scenario: FinancialScenarioInput): string {
-	return JSON.stringify(scenario, null, 2);
+	return JSON.stringify(clonePlain(scenario), null, 2);
 }
 
 export function parseScenarioFromJson(raw: string): FinancialScenarioInput {
-	const data = JSON.parse(raw) as Partial<FinancialScenarioInput>;
-	if (!data || typeof data !== 'object' || !data.product || !data.costA || !data.costB) {
-		throw new Error('File JSON không đúng định dạng kịch bản cân bằng tài chính.');
+	const data = JSON.parse(raw) as unknown;
+	if (!isValidScenarioV2(data)) {
+		throw new Error(
+			'File JSON không đúng định dạng kịch bản đa sản phẩm & sổ quỹ chi phí (v2).'
+		);
 	}
-	return data as FinancialScenarioInput;
+	return data;
 }

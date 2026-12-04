@@ -120,8 +120,13 @@
 	}
 
 	function handleApplyOptimalPrice(optimalPrice: number) {
-		scenario.product.price = optimalPrice;
-		showNotice(`Đã áp dụng mức giá bán tối ưu p* = ${optimalPrice.toLocaleString('vi-VN')} ₫.`);
+		const target =
+			scenario.products.find((p) => p.id === scenario.selectedProductId) ?? scenario.products[0];
+		if (!target) return;
+		target.price = optimalPrice;
+		showNotice(
+			`Đã áp dụng mức giá bán tối ưu p* = ${optimalPrice.toLocaleString('vi-VN')} ₫ cho "${target.name}".`
+		);
 	}
 </script>
 
@@ -174,7 +179,11 @@
 					onApplyOptimalPrice={handleApplyOptimalPrice}
 				/>
 			{:else if activeSection === 'costs'}
-				<CostsLedgerView bind:scenario {analysis} />
+				<CostsLedgerView
+					bind:scenario
+					{analysis}
+					onOpenProducts={() => (activeSection = 'products')}
+				/>
 			{:else if activeSection === 'inventory'}
 				<InventoryScaleView bind:scenario {analysis} />
 			{:else if activeSection === 'reports'}

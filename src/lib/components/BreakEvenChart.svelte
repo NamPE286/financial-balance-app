@@ -22,24 +22,28 @@
 
 	let { scenario, analysis, mode = 'both', onApplyOptimalPrice }: Props = $props();
 
+	let selectedProduct = $derived(
+		scenario.products.find((p) => p.id === scenario.selectedProductId) ?? scenario.products[0] ?? null
+	);
+
 	let beLayout = $derived(
 		computeBreakEvenChartLayout(
 			analysis.quantitySeries,
 			analysis.effectiveQuantity,
 			analysis.quantityBreakEven.breakEvenQuantity,
-			scenario.product.price
+			analysis.weightedAveragePrice
 		)
 	);
 
 	let priceLayout = $derived(
-		analysis.priceBreakEven.enabled && analysis.priceSeries.length > 0
+		analysis.priceBreakEven.enabled && analysis.priceSeries.length > 0 && selectedProduct
 			? computePriceChartLayout(
 					analysis.priceSeries,
-					scenario.product.price,
+					selectedProduct.price,
 					analysis.priceBreakEven.optimalPrice,
 					analysis.priceBreakEven.maxProfit,
 					analysis.priceBreakEven.roots,
-					scenario.product.demandSamples
+					selectedProduct.demandSamples
 				)
 			: null
 	);

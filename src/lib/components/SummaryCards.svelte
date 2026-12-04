@@ -32,7 +32,9 @@
 		<div class="flex flex-wrap items-center justify-between gap-2">
 			<CardTitle class="text-sm font-semibold">Kết quả kinh doanh dự kiến trong tháng</CardTitle>
 			<span class="text-xs text-muted-foreground">
-				Đơn vị: VND · Sản phẩm: <strong class="text-foreground">{scenario.product.productName}</strong>
+				<strong class="text-foreground">{analysis.activeProductCount}</strong> sản phẩm đang bán ·
+				<strong class="text-foreground">{analysis.activeCostItemCount}</strong> phiếu chi · Kịch bản:
+				<strong class="text-foreground">{scenario.name}</strong>
 			</span>
 		</div>
 	</CardHeader>
@@ -52,10 +54,9 @@
 						{formatVND(analysis.revenue)}
 					</div>
 					<div class="text-[11px] text-muted-foreground">
-						{formatVND(scenario.product.price)} × {formatQuantity(Math.round(analysis.effectiveQuantity))} sp
-						{#if scenario.product.demandMode === 'fitted'}
-							<span class="font-medium text-primary">(D(p))</span>
-						{/if}
+						{formatQuantity(Math.round(analysis.effectiveQuantity))} sp · Giá BQ {formatVND(
+							analysis.weightedAveragePrice
+						)}
 					</div>
 				</div>
 			</div>
@@ -73,10 +74,12 @@
 						{formatVND(analysis.costs.total)}
 					</div>
 					<div class="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-						<span>Giá vốn: <strong class="text-foreground">{formatVND(analysis.costs.effectiveUnitPurchaseCost)}</strong></span>
-						{#if scenario.costA.useTieredWholesale}
-							<Badge variant="secondary" class="h-4 px-1.5 text-[10px]">Nội suy</Badge>
-						{/if}
+						<span>
+							Giá vốn: <strong class="text-foreground">{formatCompactVND(analysis.costs.productsCogs)}</strong>
+						</span>
+						<Badge variant="secondary" class="h-4 px-1.5 text-[10px]">
+							{analysis.activeCostItemCount} phiếu chi
+						</Badge>
 					</div>
 				</div>
 			</div>
@@ -135,7 +138,7 @@
 					<Target class="size-5" aria-hidden="true" />
 				</div>
 				<div class="min-w-0 space-y-1">
-					<div class="text-xs font-medium text-muted-foreground">Điểm hòa vốn (x*)</div>
+					<div class="text-xs font-medium text-muted-foreground">Điểm hòa vốn toàn CH (X*)</div>
 					<div class="tabular-nums text-xl font-bold tracking-tight text-foreground">
 						{#if analysis.quantityBreakEven.breakEvenQuantity !== null}
 							{formatQuantity(Math.ceil(analysis.quantityBreakEven.breakEvenQuantity))}

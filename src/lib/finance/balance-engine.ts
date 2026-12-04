@@ -6,16 +6,23 @@ import {
 	propagateError
 } from '#lib/math';
 import { clonePlain } from './clone';
-import { evaluateCosts } from './cost-model';
-import { buildDemandModel } from './demand-model';
+import {
+	evaluatePortfolioCosts,
+	evaluateProductUnitCost,
+	type VolumeSnapshot
+} from './cost-model';
+import { buildDemandModel, type DemandModelEvaluation } from './demand-model';
 import type {
 	BreakEvenChartPoint,
 	BreakEvenPriceAnalysis,
 	BreakEvenQuantityAnalysis,
+	CostGroupCode,
 	FinancialAnalysisResult,
 	FinancialScenarioInput,
 	MethodComparison,
 	PriceChartPoint,
+	ProductEvaluation,
+	ProductItem,
 	SensitivityItem
 } from './types';
 
@@ -32,54 +39,99 @@ function pickBestRoot(comparison: MethodComparison): number | null {
 	return null;
 }
 
+interface MixEntry {
+	product: ProductItem;
+	nominalQty: number;
+	share: number;
+	demand: DemandModelEvaluation;
+}
+
+function buildScaledSnapshot(mix: MixEntry[], totalX: number): VolumeSnapshot {
+	return {
+		productVolumes: mix.map((m) => ({
+			product: m.product,
+			quantity: m.product.active ? totalX * m.share : 0,
+			price: Math.max(0, m.product.price)
+		}))
+	};
+}
+
+function computeSnapshotRevenue(snapshot: VolumeSnapshot): number {
+	return snapshot.productVolumes.reduce(
+		(acc, item) => acc + (item.product.active ? Math.max(0, item.quantity) * Math.max(0, item.price) : 0),
+		0
+	);
+}
+
 /**
- * Tìm sản lượng hòa vốn x* sao cho P(x) = p*x - C(x, p, T, Q, S) = 0
- * bằng cách quét khoảng đổi dấu mở rộng động và so sánh 3 phương pháp (Chia đôi, Dây cung, Newton).
+ * Tìm tổng sản lượng hòa vốn toàn cửa hàng X* (giữ nguyên cơ cấu tỷ trọng sản phẩm w_i)
+ * bằng cách giải P(X) = R(X) - C(X) = 0 qua 3 phương pháp (Chia đôi, Dây cung, Newton-Raphson).
  */
-function solveQuantityBreakEven(
+function solvePortfolioBreakEven(
 	input: FinancialScenarioInput,
-	effectiveQuantity: number,
-	price: number
+	mix: MixEntry[],
+	totalNominalQty: number,
+	weightedAvgPrice: number
 ): BreakEvenQuantityAnalysis {
-	const profitByX = (x: number) => price * x - evaluateCosts(input, x, price).total;
-	const f0 = profitByX(0);
-
-	if (f0 >= 0) {
-		return {
-			breakEvenQuantity: 0,
-			status: 'always-profitable',
-			attainmentPercent: 100,
-			safetyMarginPercent: 100,
-			quantityGap: effectiveQuantity,
-			comparison: null,
-			note: 'Chi phí cố định bằng 0 và lợi nhuận không âm ngay tại x = 0.'
-		};
-	}
-
-	// Mở rộng cận trên tự động để tìm khoảng đổi dấu f(a)*f(b) <= 0
-	const baseMax = Math.max(50, effectiveQuantity * 3, input.adjustments.batchQuantity * 2);
-	let upper = baseMax;
-	let brackets = findSignChangeBrackets(profitByX, 0, upper, 200);
-
-	for (let expand = 0; expand < 6 && brackets.length === 0; expand++) {
-		upper *= 3;
-		brackets = findSignChangeBrackets(profitByX, 0, upper, 240);
-	}
-
-	if (brackets.length === 0) {
+	const hasActiveMix = mix.some((m) => m.product.active && m.share > 0);
+	if (!hasActiveMix) {
 		return {
 			breakEvenQuantity: null,
+			breakEvenRevenue: null,
 			status: 'unreachable',
 			attainmentPercent: 0,
 			safetyMarginPercent: null,
 			quantityGap: null,
 			comparison: null,
-			note: 'Không tìm thấy điểm hòa vốn dương: biên lợi nhuận trên mỗi sản phẩm đang âm hoặc quá nhỏ so với chi phí.'
+			note: 'Cần ít nhất 1 sản phẩm đang kinh doanh có sản lượng dự kiến > 0 để tính điểm hòa vốn.'
+		};
+	}
+
+	const profitByTotalX = (totalX: number) => {
+		const snap = buildScaledSnapshot(mix, totalX);
+		const rev = computeSnapshotRevenue(snap);
+		const cost = evaluatePortfolioCosts(input, snap).total;
+		return rev - cost;
+	};
+
+	const f0 = profitByTotalX(0);
+	if (f0 >= 0) {
+		return {
+			breakEvenQuantity: 0,
+			breakEvenRevenue: 0,
+			status: 'always-profitable',
+			attainmentPercent: 100,
+			safetyMarginPercent: 100,
+			quantityGap: totalNominalQty,
+			comparison: null,
+			note: 'Chi phí cố định bằng 0 và lợi nhuận không âm ngay tại X = 0.'
+		};
+	}
+
+	const baseMax = Math.max(50, totalNominalQty * 3, input.adjustments.batchQuantity * 2);
+	let upper = baseMax;
+	let brackets = findSignChangeBrackets(profitByTotalX, 0, upper, 200);
+
+	for (let expand = 0; expand < 6 && brackets.length === 0; expand++) {
+		upper *= 3;
+		brackets = findSignChangeBrackets(profitByTotalX, 0, upper, 240);
+	}
+
+	if (brackets.length === 0) {
+		return {
+			breakEvenQuantity: null,
+			breakEvenRevenue: null,
+			status: 'unreachable',
+			attainmentPercent: 0,
+			safetyMarginPercent: null,
+			quantityGap: null,
+			comparison: null,
+			note: 'Không tìm thấy điểm hòa vốn dương: biên lợi nhuận bình quân đang âm hoặc quá nhỏ so với chi phí.'
 		};
 	}
 
 	const firstBracket = brackets[0];
-	const compared = compareRootMethods(profitByX, firstBracket[0], firstBracket[1], {
+	const compared = compareRootMethods(profitByTotalX, firstBracket[0], firstBracket[1], {
 		tolerance: input.solverTolerance,
 		maxIterations: 80
 	});
@@ -93,6 +145,7 @@ function solveQuantityBreakEven(
 	if (root === null) {
 		return {
 			breakEvenQuantity: null,
+			breakEvenRevenue: null,
 			status: 'unreachable',
 			attainmentPercent: 0,
 			safetyMarginPercent: null,
@@ -102,13 +155,14 @@ function solveQuantityBreakEven(
 		};
 	}
 
-	const quantityGap = effectiveQuantity - root;
-	const attainmentPercent = root > 1e-9 ? (effectiveQuantity / root) * 100 : 100;
+	const quantityGap = totalNominalQty - root;
+	const attainmentPercent = root > 1e-9 ? (totalNominalQty / root) * 100 : 100;
 	const safetyMarginPercent =
-		effectiveQuantity > 1e-9 ? ((effectiveQuantity - root) / effectiveQuantity) * 100 : null;
+		totalNominalQty > 1e-9 ? ((totalNominalQty - root) / totalNominalQty) * 100 : null;
 
 	return {
 		breakEvenQuantity: root,
+		breakEvenRevenue: root * weightedAvgPrice,
 		status: 'reachable',
 		attainmentPercent,
 		safetyMarginPercent,
@@ -116,23 +170,30 @@ function solveQuantityBreakEven(
 		comparison,
 		note:
 			quantityGap >= 0
-				? `Sản lượng dự kiến vượt điểm cân bằng ${Math.round(quantityGap).toLocaleString('vi-VN')} sản phẩm.`
-				: `Cần bán thêm khoảng ${Math.ceil(Math.abs(quantityGap)).toLocaleString('vi-VN')} sản phẩm để đạt hòa vốn.`
+				? `Tổng sản lượng dự kiến vượt điểm hòa vốn ${Math.round(quantityGap).toLocaleString('vi-VN')} sản phẩm.`
+				: `Cần bán thêm khoảng ${Math.ceil(Math.abs(quantityGap)).toLocaleString('vi-VN')} sản phẩm (theo cơ cấu hiện tại) để đạt hòa vốn.`
 	};
 }
 
 /**
- * Khi bật hàm cầu x = D(p), tìm các ngưỡng giá hòa vốn [p_min, p_max] (P(p) = 0)
- * và mức giá bán tối ưu p* tối đa hóa lợi nhuận bằng Golden Section Search.
+ * Phân tích khoảng giá hòa vốn & giá tối ưu p* cho sản phẩm đang chọn (khi bật hàm cầu D_k(p_k)),
+ * giữ nguyên các sản phẩm khác ở mức dự kiến hiện tại.
  */
-function solvePriceBreakEven(
+function solveSelectedProductPriceAnalysis(
 	input: FinancialScenarioInput,
-	quantityAtPrice: (price: number) => number
+	mix: MixEntry[],
+	selectedEntry: MixEntry | null
 ): { analysis: BreakEvenPriceAnalysis; priceSeries: PriceChartPoint[] } {
-	if (input.product.demandMode !== 'fitted') {
+	if (
+		!selectedEntry ||
+		!selectedEntry.product.active ||
+		selectedEntry.product.demandMode !== 'fitted'
+	) {
 		return {
 			analysis: {
 				enabled: false,
+				productId: selectedEntry?.product.id ?? null,
+				productName: selectedEntry?.product.name ?? '',
 				profitableRange: null,
 				roots: [],
 				optimalPrice: null,
@@ -144,19 +205,31 @@ function solvePriceBreakEven(
 		};
 	}
 
-	const samplePrices = input.product.demandSamples.map((s) => s.x).filter((v) => v > 0);
-	const minSample = samplePrices.length > 0 ? Math.min(...samplePrices) : input.product.price * 0.5;
-	const maxSample = samplePrices.length > 0 ? Math.max(...samplePrices) : input.product.price * 1.8;
+	const target = selectedEntry.product;
+	const samplePrices = target.demandSamples.map((s) => s.x).filter((v) => v > 0);
+	const minSample = samplePrices.length > 0 ? Math.min(...samplePrices) : target.price * 0.5;
+	const maxSample = samplePrices.length > 0 ? Math.max(...samplePrices) : target.price * 1.8;
 
-	const minP = Math.max(1000, Math.min(minSample, input.product.price) * 0.65);
-	const maxP = Math.max(maxSample, input.product.price) * 1.45;
+	const minP = Math.max(1000, Math.min(minSample, target.price) * 0.65);
+	const maxP = Math.max(maxSample, target.price) * 1.45;
 
-	const profitByPrice = (price: number) => {
-		const qty = quantityAtPrice(price);
-		return price * qty - evaluateCosts(input, qty, price).total;
+	const evaluateAtTargetPrice = (testPrice: number) => {
+		const targetQty = selectedEntry.demand.quantityAtPrice(testPrice);
+		const snap: VolumeSnapshot = {
+			productVolumes: mix.map((m) =>
+				m.product.id === target.id
+					? { product: m.product, quantity: targetQty, price: testPrice }
+					: { product: m.product, quantity: m.nominalQty, price: m.product.price }
+			)
+		};
+		const rev = computeSnapshotRevenue(snap);
+		const cost = evaluatePortfolioCosts(input, snap).total;
+		return { targetQty, rev, cost, profit: rev - cost };
 	};
 
-	const brackets = findSignChangeBrackets(profitByPrice, minP, maxP, 260);
+	const profitByPrice = (p: number) => evaluateAtTargetPrice(p).profit;
+
+	const brackets = findSignChangeBrackets(profitByPrice, minP, maxP, 240);
 	const comparisons: MethodComparison[] = [];
 	const roots: number[] = [];
 
@@ -175,14 +248,13 @@ function solvePriceBreakEven(
 
 	const opt = goldenSectionMaximize(profitByPrice, minP, maxP, Math.max(1, (maxP - minP) * 1e-5));
 	const optimalPrice = opt.xOpt;
-	const optimalQuantity = quantityAtPrice(optimalPrice);
+	const optimalQuantity = selectedEntry.demand.quantityAtPrice(optimalPrice);
 	const maxProfit = opt.fOpt;
 
 	let profitableRange: [number, number] | null = null;
 	if (roots.length >= 2) {
 		profitableRange = [roots[0], roots[roots.length - 1]];
 	} else if (roots.length === 1) {
-		// Kiểm tra phía nào của nghiệm cho lợi nhuận dương
 		const testRight = profitByPrice(roots[0] + (maxP - minP) * 0.05);
 		profitableRange = testRight > 0 ? [roots[0], maxP] : [minP, roots[0]];
 	} else if (maxProfit > 0) {
@@ -193,21 +265,21 @@ function solvePriceBreakEven(
 	const priceSeries: PriceChartPoint[] = [];
 	for (let i = 0; i <= pointCount; i++) {
 		const price = minP + ((maxP - minP) * i) / pointCount;
-		const quantity = quantityAtPrice(price);
-		const revenue = price * quantity;
-		const cost = evaluateCosts(input, quantity, price).total;
+		const ev = evaluateAtTargetPrice(price);
 		priceSeries.push({
 			price,
-			quantity,
-			revenue,
-			cost,
-			profit: revenue - cost
+			quantity: ev.targetQty,
+			revenue: ev.rev,
+			cost: ev.cost,
+			profit: ev.profit
 		});
 	}
 
 	return {
 		analysis: {
 			enabled: true,
+			productId: target.id,
+			productName: target.name,
 			profitableRange,
 			roots,
 			optimalPrice,
@@ -220,97 +292,98 @@ function solvePriceBreakEven(
 }
 
 /**
- * Phân tích độ nhạy (±10% trên từng yếu tố chính) để xếp hạng tác động lên lợi nhuận.
+ * Phân tích độ nhạy ±10% trên toàn danh mục sản phẩm và 4 nhóm chi phí A, B, C, D.
  */
 function computeSensitivity(
 	input: FinancialScenarioInput,
-	effectiveQuantity: number,
+	mix: MixEntry[],
 	nominalProfit: number
 ): SensitivityItem[] {
-	const price = input.product.price;
-
 	const evalWith = (
-		modifier: (draft: FinancialScenarioInput, qty: number, p: number) => {
-			draft: FinancialScenarioInput;
-			qty: number;
-			p: number;
-		}
+		modifier: (
+			draft: FinancialScenarioInput,
+			priceMul: number,
+			qtyMul: number
+		) => { draft: FinancialScenarioInput; priceMul: number; qtyMul: number }
 	) => {
-		const clone: FinancialScenarioInput = clonePlain(input);
-		const { draft, qty, p } = modifier(clone, effectiveQuantity, price);
-		const rev = p * qty;
-		const cost = evaluateCosts(draft, qty, p).total;
-		return rev - cost;
+		const clone = clonePlain(input);
+		const { draft, priceMul, qtyMul } = modifier(clone, 1, 1);
+		const snap: VolumeSnapshot = {
+			productVolumes: draft.products.map((prod, idx) => ({
+				product: prod,
+				quantity: (mix[idx]?.nominalQty ?? 0) * qtyMul,
+				price: prod.price * priceMul
+			}))
+		};
+		return computeSnapshotRevenue(snap) - evaluatePortfolioCosts(draft, snap).total;
+	};
+
+	const scaleGroup = (draft: FinancialScenarioInput, group: CostGroupCode, factor: number) => {
+		for (const item of draft.costItems) {
+			if (item.group === group) item.amount *= factor;
+		}
 	};
 
 	const drivers: {
 		id: string;
 		label: string;
-		apply: (factor: number, draft: FinancialScenarioInput, qty: number, p: number) => {
-			draft: FinancialScenarioInput;
-			qty: number;
-			p: number;
-		};
+		apply: (
+			f: number,
+			draft: FinancialScenarioInput
+		) => { draft: FinancialScenarioInput; priceMul: number; qtyMul: number };
 	}[] = [
 		{
 			id: 'price',
-			label: 'Giá bán sản phẩm (p)',
-			apply: (f, draft, qty, p) => ({ draft, qty, p: p * f })
+			label: 'Mặt bằng giá bán (tất cả SP)',
+			apply: (f, draft) => ({ draft, priceMul: f, qtyMul: 1 })
 		},
 		{
 			id: 'quantity',
-			label: 'Sản lượng tiêu thụ (x)',
-			apply: (f, draft, qty, p) => ({ draft, qty: qty * f, p })
+			label: 'Tổng sản lượng tiêu thụ (X)',
+			apply: (f, draft) => ({ draft, priceMul: 1, qtyMul: f })
 		},
 		{
-			id: 'purchaseCost',
-			label: 'Giá nhập hàng (Nhóm A)',
-			apply: (f, draft, qty, p) => {
-				draft.costA.unitPurchaseCost *= f;
-				draft.costA.wholesaleTiers = draft.costA.wholesaleTiers.map((t) => ({
-					x: t.x,
-					y: t.y * f
-				}));
-				return { draft, qty, p };
+			id: 'groupA',
+			label: 'Giá vốn & nhập hàng (Nhóm A)',
+			apply: (f, draft) => {
+				for (const p of draft.products) {
+					p.unitCost *= f;
+					p.wholesaleTiers = p.wholesaleTiers.map((t) => ({ x: t.x, y: t.y * f }));
+				}
+				scaleGroup(draft, 'A', f);
+				return { draft, priceMul: 1, qtyMul: 1 };
 			}
 		},
 		{
-			id: 'logistics',
+			id: 'groupB',
 			label: 'Logistics & lưu trữ (Nhóm B)',
-			apply: (f, draft, qty, p) => {
-				draft.costB.shippingCostPerUnit *= f;
-				draft.costB.storageCostPerUnit *= f;
-				draft.costB.warehouseFixedCost *= f;
-				return { draft, qty, p };
+			apply: (f, draft) => {
+				scaleGroup(draft, 'B', f);
+				return { draft, priceMul: 1, qtyMul: 1 };
 			}
 		},
 		{
-			id: 'storeOps',
+			id: 'groupC',
 			label: 'Vận hành điểm bán (Nhóm C)',
-			apply: (f, draft, qty, p) => {
-				draft.costC.rentCost *= f;
-				draft.costC.staffCost *= f;
-				draft.costC.utilitiesCost *= f;
-				draft.costC.platformFeePercent *= f;
-				return { draft, qty, p };
+			apply: (f, draft) => {
+				scaleGroup(draft, 'C', f);
+				return { draft, priceMul: 1, qtyMul: 1 };
 			}
 		},
 		{
-			id: 'adminRisk',
+			id: 'groupD',
 			label: 'Quản lý & rủi ro (Nhóm D)',
-			apply: (f, draft, qty, p) => {
-				draft.costD.managementCost *= f;
-				draft.costD.financialInterestCost *= f;
-				draft.costD.riskReservePercent *= f;
-				return { draft, qty, p };
+			apply: (f, draft) => {
+				scaleGroup(draft, 'D', f);
+				return { draft, priceMul: 1, qtyMul: 1 };
 			}
 		}
 	];
 
 	return drivers
 		.map((d) => {
-			const pMinus = evalWith((draft, qty, p) => d.apply(0.9, draft, qty, p));
-			const pPlus = evalWith((draft, qty, p) => d.apply(1.1, draft, qty, p));
+			const pMinus = evalWith((draft) => d.apply(0.9, draft));
+			const pPlus = evalWith((draft) => d.apply(1.1, draft));
 			return {
 				id: d.id,
 				label: d.label,
@@ -322,18 +395,15 @@ function computeSensitivity(
 		.sort((a, b) => b.swing - a.swing);
 }
 
-/**
- * Sinh chuỗi điểm dữ liệu R(x), C(x), P(x) để vẽ biểu đồ Cán cân & Điểm hòa vốn.
- */
 function buildQuantityChartSeries(
 	input: FinancialScenarioInput,
-	effectiveQuantity: number,
+	mix: MixEntry[],
+	totalNominalQty: number,
 	breakEvenQuantity: number | null
 ): BreakEvenChartPoint[] {
-	const price = input.product.price;
 	const maxRef = Math.max(
 		20,
-		effectiveQuantity * 1.6,
+		totalNominalQty * 1.6,
 		breakEvenQuantity !== null ? breakEvenQuantity * 1.5 : 0
 	);
 	const steps = 40;
@@ -341,8 +411,9 @@ function buildQuantityChartSeries(
 
 	for (let i = 0; i <= steps; i++) {
 		const x = (maxRef * i) / steps;
-		const revenue = price * x;
-		const cost = evaluateCosts(input, x, price).total;
+		const snap = buildScaledSnapshot(mix, x);
+		const revenue = computeSnapshotRevenue(snap);
+		const cost = evaluatePortfolioCosts(input, snap).total;
 		points.push({ x, revenue, cost, profit: revenue - cost });
 	}
 
@@ -350,104 +421,187 @@ function buildQuantityChartSeries(
 }
 
 /**
- * Hàm điều phối chính — nhận kịch bản đầu vào và trả về toàn bộ kết quả cân bằng tài chính,
- * nghiệm điểm hòa vốn, dữ liệu so sánh thuật toán, sai số truyền lan và dữ liệu biểu đồ.
+ * Động cơ phân tích tài chính tổng hợp cho nhiều sản phẩm + sổ quỹ nhiều khoản chi phí (A–D).
  */
 export function analyzeFinancialBalance(input: FinancialScenarioInput): FinancialAnalysisResult {
-	const price = Math.max(0, input.product.price);
-	const demand = buildDemandModel(input.product);
-	const effectiveQuantity =
-		input.product.demandMode === 'fitted'
-			? demand.quantityAtPrice(price)
-			: Math.max(0, input.product.expectedQuantity);
+	const rawMix = input.products.map((product) => {
+		const demand = buildDemandModel(product);
+		const nominalQty = product.active
+			? product.demandMode === 'fitted'
+				? demand.quantityAtPrice(Math.max(0, product.price))
+				: Math.max(0, product.expectedQuantity)
+			: 0;
+		return { product, demand, nominalQty };
+	});
 
-	const revenue = price * effectiveQuantity;
-	const costs = evaluateCosts(input, effectiveQuantity, price);
+	const totalNominalQty = rawMix.reduce((acc, m) => acc + m.nominalQty, 0);
+	const mix: MixEntry[] = rawMix.map((m) => ({
+		...m,
+		share: totalNominalQty > 1e-9 ? m.nominalQty / totalNominalQty : 0
+	}));
+
+	const nominalSnapshot: VolumeSnapshot = {
+		productVolumes: mix.map((m) => ({
+			product: m.product,
+			quantity: m.nominalQty,
+			price: Math.max(0, m.product.price)
+		}))
+	};
+
+	const revenue = computeSnapshotRevenue(nominalSnapshot);
+	const costs = evaluatePortfolioCosts(input, nominalSnapshot);
 	const profit = revenue - costs.total;
 	const profitMarginPercent = revenue > 1e-9 ? (profit / revenue) * 100 : 0;
+	const costToRevenuePercent = revenue > 1e-9 ? (costs.total / revenue) * 100 : 0;
+	const weightedAveragePrice = totalNominalQty > 1e-9 ? revenue / totalNominalQty : 0;
 
 	const balanceThreshold = Math.max(1000, revenue * 0.001);
 	const balanceStatus =
 		Math.abs(profit) <= balanceThreshold ? 'breakeven' : profit > 0 ? 'profit' : 'loss';
 
-	// Đạo hàm số: chi phí biên và lợi nhuận biên tại sản lượng hiện tại
-	const costByX = (x: number) => evaluateCosts(input, Math.max(0, x), price).total;
-	const marginalCost = numericalDerivative(costByX, Math.max(1, effectiveQuantity));
-	const marginalProfit = price - marginalCost;
+	// Đạo hàm số: chi phí biên và lợi nhuận biên theo tổng sản lượng X (giữ cơ cấu SP)
+	const costByTotalX = (x: number) =>
+		evaluatePortfolioCosts(input, buildScaledSnapshot(mix, Math.max(0, x))).total;
+	const marginalCost =
+		totalNominalQty > 0 ? numericalDerivative(costByTotalX, Math.max(1, totalNominalQty)) : 0;
+	const marginalProfit = weightedAveragePrice - marginalCost;
 
-	const quantityBreakEven = solveQuantityBreakEven(input, effectiveQuantity, price);
-	const { analysis: priceBreakEven, priceSeries } = solvePriceBreakEven(
+	const quantityBreakEven = solvePortfolioBreakEven(
 		input,
-		demand.quantityAtPrice
+		mix,
+		totalNominalQty,
+		weightedAveragePrice
 	);
 
-	// Sai số truyền lan cho lợi nhuận P từ độ bất định đầu vào
-	const baseFixedScale = 1;
+	// Chọn sản phẩm đang active để soi đường cầu & giá tối ưu
+	const selectedEntry =
+		mix.find((m) => m.product.id === input.selectedProductId) ??
+		mix.find((m) => m.product.active) ??
+		mix[0] ??
+		null;
+
+	const { analysis: priceBreakEven, priceSeries } = solveSelectedProductPriceAnalysis(
+		input,
+		mix,
+		selectedEntry
+	);
+
+	// Đánh giá chi tiết từng sản phẩm + phân bổ sản lượng hòa vốn x_i* = w_i * X*
+	const effectiveBatchQ = input.adjustments.enabled
+		? Math.max(1, input.adjustments.batchQuantity)
+		: Math.max(1, totalNominalQty);
+
+	const productResults: ProductEvaluation[] = mix.map((m) => {
+		const qty = m.nominalQty;
+		const price = Math.max(0, m.product.price);
+		const pricingVol = input.adjustments.enabled
+			? Math.max(effectiveBatchQ * m.share, qty)
+			: qty;
+		const effectiveUnitCost = evaluateProductUnitCost(m.product, pricingVol);
+		const prodRev = m.product.active ? qty * price : 0;
+		const prodCogs = m.product.active ? qty * effectiveUnitCost : 0;
+		const grossProfit = prodRev - prodCogs;
+
+		return {
+			id: m.product.id,
+			sku: m.product.sku,
+			name: m.product.name,
+			category: m.product.category,
+			active: m.product.active,
+			price,
+			effectiveQuantity: qty,
+			effectiveUnitCost,
+			revenue: prodRev,
+			cogs: prodCogs,
+			grossProfit,
+			grossMarginPercent: prodRev > 1e-9 ? (grossProfit / prodRev) * 100 : 0,
+			revenueSharePercent: revenue > 1e-9 ? (prodRev / revenue) * 100 : 0,
+			breakEvenQuantity:
+				m.product.active && quantityBreakEven.breakEvenQuantity !== null
+					? quantityBreakEven.breakEvenQuantity * m.share
+					: null,
+			demandFit: m.demand.fit,
+			demandFitError: m.demand.error
+		};
+	});
+
+	const selectedProductResult =
+		productResults.find((p) => p.id === selectedEntry?.product.id) ?? null;
+
+	// Sai số truyền lan toàn cửa hàng
 	const errorPropagation = propagateError(
 		[
 			{
-				name: 'price',
-				label: 'Giá bán (p)',
-				value: price,
-				delta: (price * Math.max(0, input.uncertainty.pricePercent)) / 100
+				name: 'priceMul',
+				label: 'Mặt bằng giá bán (p)',
+				value: 1,
+				delta: Math.max(0, input.uncertainty.pricePercent) / 100
 			},
 			{
-				name: 'quantity',
-				label: 'Sản lượng (x)',
-				value: effectiveQuantity,
-				delta: (effectiveQuantity * Math.max(0, input.uncertainty.quantityPercent)) / 100
+				name: 'qtyMul',
+				label: 'Tổng sản lượng tiêu thụ (X)',
+				value: 1,
+				delta: Math.max(0, input.uncertainty.quantityPercent) / 100
 			},
 			{
-				name: 'purchaseMultiplier',
-				label: 'Giá nhập hàng (A)',
+				name: 'cogsMul',
+				label: 'Giá nhập hàng (Nhóm A)',
 				value: 1,
 				delta: Math.max(0, input.uncertainty.purchaseCostPercent) / 100
 			},
 			{
-				name: 'fixedCostMultiplier',
-				label: 'Chi phí vận hành cố định (B, C, D)',
-				value: baseFixedScale,
+				name: 'fixedMul',
+				label: 'Chi phí vận hành cố định (Sổ quỹ)',
+				value: 1,
 				delta: Math.max(0, input.uncertainty.fixedCostPercent) / 100
 			}
 		],
 		(vals) => {
-			const draft: FinancialScenarioInput = clonePlain(input);
-			draft.costA.unitPurchaseCost *= vals.purchaseMultiplier;
-			draft.costA.wholesaleTiers = draft.costA.wholesaleTiers.map((t) => ({
-				x: t.x,
-				y: t.y * vals.purchaseMultiplier
-			}));
-			draft.costB.warehouseFixedCost *= vals.fixedCostMultiplier;
-			draft.costC.rentCost *= vals.fixedCostMultiplier;
-			draft.costC.staffCost *= vals.fixedCostMultiplier;
-			draft.costC.utilitiesCost *= vals.fixedCostMultiplier;
-			draft.costD.managementCost *= vals.fixedCostMultiplier;
-			draft.costD.financialInterestCost *= vals.fixedCostMultiplier;
-
-			const rev = vals.price * vals.quantity;
-			const c = evaluateCosts(draft, vals.quantity, vals.price).total;
-			return rev - c;
+			const draft = clonePlain(input);
+			for (const p of draft.products) {
+				p.unitCost *= vals.cogsMul;
+				p.wholesaleTiers = p.wholesaleTiers.map((t) => ({ x: t.x, y: t.y * vals.cogsMul }));
+			}
+			for (const c of draft.costItems) {
+				if (c.basis === 'fixed') c.amount *= vals.fixedMul;
+			}
+			const snap: VolumeSnapshot = {
+				productVolumes: draft.products.map((p, idx) => ({
+					product: p,
+					quantity: (mix[idx]?.nominalQty ?? 0) * vals.qtyMul,
+					price: p.price * vals.priceMul
+				}))
+			};
+			return computeSnapshotRevenue(snap) - evaluatePortfolioCosts(draft, snap).total;
 		}
 	);
 
-	const sensitivity = computeSensitivity(input, effectiveQuantity, profit);
+	const sensitivity = computeSensitivity(input, mix, profit);
 	const quantitySeries = buildQuantityChartSeries(
 		input,
-		effectiveQuantity,
+		mix,
+		totalNominalQty,
 		quantityBreakEven.breakEvenQuantity
 	);
 
 	return {
-		effectiveQuantity,
+		activeProductCount: input.products.filter((p) => p.active).length,
+		totalProductCount: input.products.length,
+		activeCostItemCount: input.costItems.filter((c) => c.active).length,
+		effectiveQuantity: totalNominalQty,
+		weightedAveragePrice,
 		revenue,
 		costs,
 		profit,
 		profitMarginPercent,
+		costToRevenuePercent,
 		balanceStatus,
 		marginalProfit,
 		marginalCost,
-		demandFit: demand.fit,
-		demandFitError: demand.error,
+		productResults,
+		selectedProductResult,
+		demandFit: selectedProductResult?.demandFit ?? null,
+		demandFitError: selectedProductResult?.demandFitError ?? null,
 		quantityBreakEven,
 		priceBreakEven,
 		errorPropagation,

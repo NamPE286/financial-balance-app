@@ -1,114 +1,182 @@
 import { buildInterpolation } from '#lib/math';
-import type { CostBreakdown, FinancialScenarioInput } from './types';
+import type {
+	CostBasisType,
+	CostBreakdown,
+	CostGroupCode,
+	EvaluatedCostItem,
+	FinancialScenarioInput,
+	ProductItem
+} from './types';
+
+export const COST_GROUP_LABELS: Record<CostGroupCode, string> = {
+	A: 'A. Nhập hàng & giá vốn',
+	B: 'B. Logistics & lưu trữ',
+	C: 'C. Vận hành điểm bán',
+	D: 'D. Quản lý, tài chính & rủi ro'
+};
+
+export const COST_BASIS_LABELS: Record<CostBasisType, string> = {
+	fixed: 'Cố định / tháng (VND)',
+	per_unit: 'Theo sản lượng (VND/sp)',
+	percent_revenue: 'Theo % doanh thu (% DT)',
+	per_order: 'Theo lần nhập hàng (VND/lần)',
+	per_inventory: 'Theo tồn kho BQ (VND/sp tồn)',
+	percent_cogs: 'Theo % giá vốn (% COGS)'
+};
 
 /**
- * Tính đơn giá nhập hàng hiệu dụng dựa trên sản lượng hoặc lô nhập Q.
- * Khi bật bảng giá chiết khấu (useTieredWholesale), sử dụng nội suy (Spline / Newton / Tuyến tính)
- * để suy ra đơn giá mượt giữa các bậc số lượng.
+ * Tính đơn giá nhập hiệu dụng của 1 sản phẩm (hỗ trợ nội suy bảng giá chiết khấu nhập sỉ).
  */
-export function evaluateUnitPurchaseCost(
-	input: FinancialScenarioInput,
+export function evaluateProductUnitCost(
+	product: ProductItem,
 	referenceVolume: number
 ): number {
-	const { costA } = input;
-	if (!costA.useTieredWholesale || costA.wholesaleTiers.length < 2) {
-		return Math.max(0, costA.unitPurchaseCost);
+	if (!product.useTieredWholesale || product.wholesaleTiers.length < 2) {
+		return Math.max(0, product.unitCost);
 	}
 
-	const interpolator = buildInterpolation(costA.wholesaleTiers, costA.interpolationMethod);
+	const interpolator = buildInterpolation(product.wholesaleTiers, product.interpolationMethod);
 	const interpolated = interpolator.evaluate(Math.max(0, referenceVolume));
-	return Math.max(0, Number.isFinite(interpolated) ? interpolated : costA.unitPurchaseCost);
+	return Math.max(0, Number.isFinite(interpolated) ? interpolated : product.unitCost);
+}
+
+export interface VolumeSnapshot {
+	productVolumes: { product: ProductItem; quantity: number; price: number }[];
 }
 
 /**
- * Mô hình tổng chi phí C(x, p, T, Q, S) phân rã theo đúng 4 nhóm A, B, C, D trong tài liệu:
- * - Nhóm A: Chi phí nhập hàng & giá vốn (phụ thuộc x, bảng chiết khấu nội suy, số lần nhập theo T/Q)
- * - Nhóm B: Chi phí logistics & lưu trữ (vận chuyển, tồn kho theo Q & T, hao hụt, kho cố định theo S)
- * - Nhóm C: Chi phí vận hành điểm bán (mặt bằng, nhân sự, tiện ích điều chỉnh theo quy mô S + phí sàn)
- * - Nhóm D: Chi phí quản lý, tài chính & rủi ro (quản lý theo S, lãi vay, dự phòng rủi ro, thuế)
+ * Tính tổng chi phí toàn cửa hàng C(x_1..x_n, T, Q, S) từ:
+ * 1. Giá vốn hàng nhập của toàn bộ sản phẩm đang kinh doanh (Nhóm A)
+ * 2. Toàn bộ các phiếu chi trong Sổ quỹ (costItems) thuộc 4 nhóm A, B, C, D
  */
-export function evaluateCosts(
+export function evaluatePortfolioCosts(
 	input: FinancialScenarioInput,
-	quantity: number,
-	price: number
+	snapshot: VolumeSnapshot
 ): CostBreakdown {
-	const x = Math.max(0, quantity);
-	const p = Math.max(0, price);
-	const revenue = p * x;
+	const { adjustments, costItems } = input;
 
-	const { costA, costB, costC, costD, adjustments } = input;
+	let totalQuantity = 0;
+	let totalRevenue = 0;
+	let productsCogs = 0;
 
-	// Tính các hệ số điều chỉnh T, Q, S
 	const scale = adjustments.enabled ? Math.max(0.25, adjustments.operationScale) : 1;
-	// Tính kinh tế theo quy mô (phi tuyến nhẹ: S^0.85)
 	const scaleMultiplier = adjustments.enabled ? Math.pow(scale, 0.85) : 1;
-
 	const cycleDays = adjustments.enabled ? Math.max(1, adjustments.importCycleDays) : 30;
-	const batchQ = adjustments.enabled ? Math.max(1, adjustments.batchQuantity) : Math.max(1, x);
+	const batchQ = adjustments.enabled ? Math.max(1, adjustments.batchQuantity) : 1;
 
-	// Số lần nhập hàng mỗi tháng: bị chi phối bởi chu kỳ nhập hàng T và nhu cầu x / Q
+	for (const item of snapshot.productVolumes) {
+		if (!item.product.active) continue;
+		const qty = Math.max(0, item.quantity);
+		const price = Math.max(0, item.price);
+		totalQuantity += qty;
+		totalRevenue += qty * price;
+	}
+
+	const effectiveBatchQ = adjustments.enabled ? batchQ : Math.max(1, totalQuantity);
 	const ordersPerMonth = adjustments.enabled
-		? Math.max(30 / cycleDays, x > 0 ? x / batchQ : 0)
-		: x > 0
+		? Math.max(30 / cycleDays, totalQuantity > 0 ? totalQuantity / effectiveBatchQ : 0)
+		: totalQuantity > 0
 			? 1
 			: 0;
 
-	// Mức tồn kho bình quân trong tháng (Q/2 cộng lượng đệm theo chu kỳ T)
 	const averageInventory = adjustments.enabled
-		? batchQ / 2 + (x * cycleDays) / 60
-		: x * 0.25;
+		? effectiveBatchQ / 2 + (totalQuantity * cycleDays) / 60
+		: totalQuantity * 0.25;
 
-	// Khối lượng tham chiếu để tra giá sỉ chiết khấu: ưu tiên Q khi bật điều chỉnh, ngược lại dùng x
-	const pricingVolume = adjustments.enabled ? Math.max(batchQ, x) : x;
-	const effectiveUnitPurchaseCost = evaluateUnitPurchaseCost(input, pricingVolume);
+	// Tính giá vốn từng sản phẩm (dùng tỷ trọng lô nhập khi bật điều chỉnh)
+	for (const item of snapshot.productVolumes) {
+		if (!item.product.active) continue;
+		const qty = Math.max(0, item.quantity);
+		const share = totalQuantity > 1e-9 ? qty / totalQuantity : 0;
+		const productPricingVol = adjustments.enabled
+			? Math.max(effectiveBatchQ * share, qty)
+			: qty;
+		const unitCost = evaluateProductUnitCost(item.product, productPricingVol);
+		productsCogs += qty * unitCost;
+	}
 
-	// Nhóm A: Chi phí nhập hàng và giá vốn
-	const goodsCost = x * effectiveUnitPurchaseCost;
-	const orderingCost = ordersPerMonth * Math.max(0, costA.orderProcessingCost);
-	const groupA = goodsCost + orderingCost;
+	const groupTotals: Record<CostGroupCode, number> = {
+		A: productsCogs,
+		B: 0,
+		C: 0,
+		D: 0
+	};
+	let ledgerGroupA = 0;
 
-	// Nhóm B: Chi phí logistics và lưu trữ
-	const shippingCost = x * Math.max(0, costB.shippingCostPerUnit);
-	const storageCost = averageInventory * Math.max(0, costB.storageCostPerUnit);
-	const spoilageCost = goodsCost * (Math.max(0, costB.spoilageRatePercent) / 100);
-	const warehouseFixed = Math.max(0, costB.warehouseFixedCost) * scaleMultiplier;
-	const groupB = shippingCost + storageCost + spoilageCost + warehouseFixed;
+	const rawEvaluated: Omit<EvaluatedCostItem, 'sharePercent'>[] = [];
 
-	// Nhóm C: Chi phí vận hành điểm bán
-	const storeFixed =
-		(Math.max(0, costC.rentCost) +
-			Math.max(0, costC.staffCost) +
-			Math.max(0, costC.utilitiesCost)) *
-		scaleMultiplier;
-	const platformFee = revenue * (Math.max(0, costC.platformFeePercent) / 100);
-	const groupC = storeFixed + platformFee;
+	for (const entry of costItems) {
+		let computed = 0;
+		if (entry.active) {
+			const val = Math.max(0, entry.amount);
+			const sMul = entry.scaleWithOperation ? scaleMultiplier : 1;
+			switch (entry.basis) {
+				case 'fixed':
+					computed = val * sMul;
+					break;
+				case 'per_unit':
+					computed = totalQuantity * val;
+					break;
+				case 'percent_revenue':
+					computed = totalRevenue * (val / 100);
+					break;
+				case 'per_order':
+					computed = ordersPerMonth * val;
+					break;
+				case 'per_inventory':
+					computed = averageInventory * val;
+					break;
+				case 'percent_cogs':
+					computed = productsCogs * (val / 100);
+					break;
+			}
+		}
 
-	// Nhóm D: Chi phí quản lý, tài chính và rủi ro
-	const adminFixed =
-		Math.max(0, costD.managementCost) * scaleMultiplier +
-		Math.max(0, costD.financialInterestCost);
-	const riskAndTax =
-		revenue * ((Math.max(0, costD.riskReservePercent) + Math.max(0, costD.taxPercent)) / 100);
-	const groupD = adminFixed + riskAndTax;
+		groupTotals[entry.group] += computed;
+		if (entry.group === 'A') {
+			ledgerGroupA += computed;
+		}
 
-	const total = groupA + groupB + groupC + groupD;
+		rawEvaluated.push({
+			id: entry.id,
+			code: entry.code,
+			name: entry.name,
+			group: entry.group,
+			basis: entry.basis,
+			amount: entry.amount,
+			active: entry.active,
+			scaleWithOperation: entry.scaleWithOperation,
+			computedCost: computed,
+			note: entry.note
+		});
+	}
+
+	const total = groupTotals.A + groupTotals.B + groupTotals.C + groupTotals.D;
 	const safeTotal = total > 1e-9 ? total : 1;
 
+	const evaluatedItems: EvaluatedCostItem[] = rawEvaluated.map((it) => ({
+		...it,
+		sharePercent: (it.computedCost / safeTotal) * 100
+	}));
+
 	return {
-		groupA,
-		groupB,
-		groupC,
-		groupD,
+		productsCogs,
+		ledgerGroupA,
+		groupA: groupTotals.A,
+		groupB: groupTotals.B,
+		groupC: groupTotals.C,
+		groupD: groupTotals.D,
 		total,
-		effectiveUnitPurchaseCost,
+		averageUnitPurchaseCost: totalQuantity > 1e-9 ? productsCogs / totalQuantity : 0,
 		ordersPerMonth,
 		averageInventory,
 		scaleMultiplier,
+		evaluatedItems,
 		shares: {
-			groupA: (groupA / safeTotal) * 100,
-			groupB: (groupB / safeTotal) * 100,
-			groupC: (groupC / safeTotal) * 100,
-			groupD: (groupD / safeTotal) * 100
+			groupA: (groupTotals.A / safeTotal) * 100,
+			groupB: (groupTotals.B / safeTotal) * 100,
+			groupC: (groupTotals.C / safeTotal) * 100,
+			groupD: (groupTotals.D / safeTotal) * 100
 		}
 	};
 }

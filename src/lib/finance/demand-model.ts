@@ -1,5 +1,5 @@
 import { fitRegression, type RegressionResult } from '#lib/math';
-import type { ProductRevenueInput } from './types';
+import type { ProductItem } from './types';
 
 export interface DemandModelEvaluation {
 	quantityAtPrice: (price: number) => number;
@@ -8,10 +8,18 @@ export interface DemandModelEvaluation {
 }
 
 /**
- * Xây dựng hàm cầu x = D(p) từ dữ liệu ước lượng bằng phương pháp Bình phương tối thiểu.
+ * Xây dựng hàm cầu x_i = D_i(p_i) cho một sản phẩm bằng phương pháp Bình phương tối thiểu.
  * Nếu ở chế độ 'fixed', trả về hàm hằng bằng expectedQuantity.
  */
-export function buildDemandModel(product: ProductRevenueInput): DemandModelEvaluation {
+export function buildDemandModel(product: ProductItem): DemandModelEvaluation {
+	if (!product.active) {
+		return {
+			quantityAtPrice: () => 0,
+			fit: null,
+			error: null
+		};
+	}
+
 	if (product.demandMode === 'fixed') {
 		const fixedQ = Math.max(0, product.expectedQuantity);
 		return {

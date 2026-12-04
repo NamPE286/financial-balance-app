@@ -36,6 +36,13 @@
 		{ key: 'D', label: 'D. Quản lý & rủi ro', amount: analysis.costs.groupD, share: analysis.costs.shares.groupD, color: 'bg-[var(--chart-5)]' }
 	]);
 
+	let topProducts = $derived(
+		[...analysis.productResults]
+			.filter((p) => p.active)
+			.sort((a, b) => b.revenue - a.revenue)
+			.slice(0, 5)
+	);
+
 	let clampedProgress = $derived(Math.max(0, Math.min(100, analysis.quantityBreakEven.attainmentPercent)));
 </script>
 
@@ -75,7 +82,7 @@
 								)}
 						>
 							<Sparkles class="size-3.5" aria-hidden="true" />
-							Gợi ý giá tối ưu p* = {formatVND(analysis.priceBreakEven.optimalPrice)}
+							Áp dụng p* = {formatVND(analysis.priceBreakEven.optimalPrice)}
 						</Button>
 					{/if}
 					<Button
@@ -103,7 +110,7 @@
 					<span>0 sp</span>
 					<span>
 						Dự kiến: <strong class="text-foreground">{formatQuantity(Math.round(analysis.effectiveQuantity))} sp</strong>
-						/ Hòa vốn x*:
+						/ Hòa vốn X*:
 						<strong class="text-foreground">
 							{analysis.quantityBreakEven.breakEvenQuantity !== null
 								? `${formatQuantity(Math.ceil(analysis.quantityBreakEven.breakEvenQuantity))} sp`
@@ -118,19 +125,65 @@
 	<!-- 3. Thanh trượt giả lập nhanh What-if -->
 	<WhatIfSimulator bind:scenario {analysis} />
 
-	<!-- 4. Lưới 2 cột: Biểu đồ Cán cân (trái) + Cơ cấu chi phí & Lối tắt thao tác (phải) -->
-	<div class="grid items-start gap-4 xl:grid-cols-[1fr_360px]">
+	<!-- 4. Lưới 2 cột: Biểu đồ Cán cân (trái) + Top sản phẩm & Cơ cấu chi phí (phải) -->
+	<div class="grid items-start gap-4 xl:grid-cols-[1fr_370px]">
 		<BreakEvenChart {scenario} {analysis} mode="both" {onApplyOptimalPrice} />
 
 		<div class="space-y-4">
+			<!-- Top sản phẩm & điểm hòa vốn phân bổ theo từng SP -->
+			<Card class="border shadow-none">
+				<CardHeader class="border-b px-5 py-3.5">
+					<div class="flex items-center justify-between gap-2">
+						<div>
+							<CardTitle class="text-sm font-semibold">Sản phẩm đóng góp doanh thu</CardTitle>
+							<CardDescription class="text-xs">
+								{analysis.activeProductCount} sản phẩm đang bán · Hòa vốn phân bổ xᵢ*
+							</CardDescription>
+						</div>
+						<Button
+							type="button"
+							variant="ghost"
+							size="xs"
+							onclick={() => onNavigate('products')}
+						>
+							Danh sách SP
+							<ArrowRight class="size-3" aria-hidden="true" />
+						</Button>
+					</div>
+				</CardHeader>
+				<CardContent class="divide-y p-0">
+					{#each topProducts as prod (prod.id)}
+						<div class="flex items-center justify-between gap-3 px-5 py-2.5 text-xs">
+							<div class="min-w-0">
+								<div class="truncate font-medium text-foreground">{prod.name}</div>
+								<div class="text-[11px] text-muted-foreground">
+									{prod.sku} · Bán {formatQuantity(Math.round(prod.effectiveQuantity))} sp ·
+									xᵢ* = {prod.breakEvenQuantity !== null
+										? `${formatQuantity(Math.ceil(prod.breakEvenQuantity))} sp`
+										: '—'}
+								</div>
+							</div>
+							<div class="shrink-0 text-right">
+								<div class="tabular-nums font-semibold text-foreground">
+									{formatVND(prod.revenue)}
+								</div>
+								<div class="text-[10px] text-muted-foreground">
+									{formatPercent(prod.revenueSharePercent, 0)} DT
+								</div>
+							</div>
+						</div>
+					{/each}
+				</CardContent>
+			</Card>
+
 			<!-- Tóm tắt 4 nhóm chi phí -->
 			<Card class="border shadow-none">
 				<CardHeader class="border-b px-5 py-3.5">
 					<div class="flex items-center justify-between gap-2">
 						<div>
-							<CardTitle class="text-sm font-semibold">Cơ cấu chi phí tháng này</CardTitle>
+							<CardTitle class="text-sm font-semibold">Cơ cấu Sổ quỹ chi phí</CardTitle>
 							<CardDescription class="text-xs">
-								Tổng: {formatVND(analysis.costs.total)}
+								Tổng chi: {formatVND(analysis.costs.total)}
 							</CardDescription>
 						</div>
 						<Button
@@ -139,7 +192,7 @@
 							size="xs"
 							onclick={() => onNavigate('costs')}
 						>
-							Sổ chi phí
+							Mở Sổ quỹ
 							<ArrowRight class="size-3" aria-hidden="true" />
 						</Button>
 					</div>
@@ -173,11 +226,8 @@
 				</CardContent>
 			</Card>
 
-			<!-- Tác vụ quản trị nhanh (Sapo Quick Actions card) -->
+			<!-- Lối tắt thao tác -->
 			<Card class="border shadow-none">
-				<CardHeader class="border-b px-5 py-3.5">
-					<CardTitle class="text-sm font-semibold">Lối tắt quản lý</CardTitle>
-				</CardHeader>
 				<CardContent class="divide-y p-0">
 					<button
 						type="button"
@@ -189,9 +239,9 @@
 								<Package class="size-4" aria-hidden="true" />
 							</span>
 							<div>
-								<div class="text-xs font-semibold text-foreground">Điều chỉnh giá bán & hàm cầu</div>
+								<div class="text-xs font-semibold text-foreground">Thêm / sửa Danh sách sản phẩm</div>
 								<div class="text-[11px] text-muted-foreground">
-									Giá hiện tại: {formatVND(scenario.product.price)}
+									Giá bán, giá vốn, bảng chiết khấu & hàm cầu
 								</div>
 							</div>
 						</div>
@@ -208,28 +258,9 @@
 								<ReceiptText class="size-4" aria-hidden="true" />
 							</span>
 							<div>
-								<div class="text-xs font-semibold text-foreground">Cập nhật Sổ chi phí (A–D)</div>
+								<div class="text-xs font-semibold text-foreground">Tạo phiếu chi mới trong Sổ quỹ</div>
 								<div class="text-[11px] text-muted-foreground">
-									Giá vốn, chiết khấu nội suy, mặt bằng, phí sàn
-								</div>
-							</div>
-						</div>
-						<ArrowRight class="size-4 text-muted-foreground" aria-hidden="true" />
-					</button>
-
-					<button
-						type="button"
-						onclick={() => onNavigate('reports')}
-						class="flex w-full items-center justify-between gap-3 px-5 py-3 text-left transition-colors hover:bg-muted/60"
-					>
-						<div class="flex items-center gap-3">
-							<span class="flex size-8 items-center justify-center rounded-lg bg-violet-100 text-violet-600 dark:bg-violet-500/15 dark:text-violet-400">
-								<Calculator class="size-4" aria-hidden="true" />
-							</span>
-							<div>
-								<div class="text-xs font-semibold text-foreground">Xem độ nhạy & rủi ro sai số</div>
-								<div class="text-[11px] text-muted-foreground">
-									Yếu tố tác động mạnh nhất: {analysis.sensitivity[0]?.label ?? '—'}
+									Quản lý nhiều khoản chi A, B, C, D linh hoạt
 								</div>
 							</div>
 						</div>

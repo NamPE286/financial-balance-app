@@ -9,73 +9,61 @@ import type {
 
 export type DemandMode = 'fixed' | 'fitted';
 
-export interface ProductRevenueInput {
-	productName: string;
-	/** Giá bán sản phẩm p (VND/sp) */
+export interface ProductItem {
+	id: string;
+	sku: string;
+	name: string;
+	category: string;
+	active: boolean;
+	/** Giá bán sản phẩm p_i (VND/sp) */
 	price: number;
-	/** Sản lượng tiêu thụ dự kiến x (sp/tháng) - dùng khi demandMode = 'fixed' */
+	/** Giá vốn nhập chuẩn c_i (VND/sp) */
+	unitCost: number;
+	/** Sản lượng tiêu thụ dự kiến x_i (sp/tháng) khi demandMode = 'fixed' */
 	expectedQuantity: number;
-	/** Chế độ tính sản lượng: cố định hoặc ước lượng theo hàm cầu x = D(p) */
-	demandMode: DemandMode;
-	/** Dạng hàm hồi quy Bình phương tối thiểu cho x = D(p) */
-	demandModelType: Exclude<RegressionModelType, 'polynomial'>;
-	/** Tập điểm ước lượng (x = giá bán p, y = sản lượng x) để khớp hàm cầu */
-	demandSamples: Point2D[];
-}
-
-export interface CostGroupAInput {
-	/** Giá nhập đơn vị chuẩn (VND/sp) */
-	unitPurchaseCost: number;
-	/** Bật bảng giá chiết khấu theo sản lượng/lô nhập (dùng nội suy) */
+	/** Bật nội suy bảng giá chiết khấu nhập sỉ cho sản phẩm này */
 	useTieredWholesale: boolean;
 	interpolationMethod: InterpolationMethod;
 	/** Bảng giá nhập: x = số lượng, y = đơn giá nhập (VND/sp) */
 	wholesaleTiers: Point2D[];
-	/** Chi phí cố định cho mỗi lần đặt/nhập hàng (VND/lần) */
-	orderProcessingCost: number;
+	/** Chế độ tính sản lượng: cố định hoặc ước lượng theo hàm cầu x_i = D_i(p_i) */
+	demandMode: DemandMode;
+	demandModelType: Exclude<RegressionModelType, 'polynomial'>;
+	/** Tập điểm khảo sát (x = giá bán p_i, y = sản lượng x_i) */
+	demandSamples: Point2D[];
 }
 
-export interface CostGroupBInput {
-	/** Chi phí vận chuyển/đóng gói trên mỗi sản phẩm (VND/sp) */
-	shippingCostPerUnit: number;
-	/** Chi phí lưu kho, bảo quản trên mỗi sản phẩm tồn kho bình quân (VND/sp/tháng) */
-	storageCostPerUnit: number;
-	/** Tỷ lệ hao hụt, hư hỏng hàng hóa (%) */
-	spoilageRatePercent: number;
-	/** Chi phí thuê kho bãi cố định (VND/tháng) */
-	warehouseFixedCost: number;
-}
+export type CostGroupCode = 'A' | 'B' | 'C' | 'D';
 
-export interface CostGroupCInput {
-	/** Thuê mặt bằng điểm bán (VND/tháng) */
-	rentCost: number;
-	/** Chi phí nhân sự vận hành (VND/tháng) */
-	staffCost: number;
-	/** Điện, nước, phần mềm POS (VND/tháng) */
-	utilitiesCost: number;
-	/** Phí sàn TMĐT / phí thanh toán (% doanh thu) */
-	platformFeePercent: number;
-}
+export type CostBasisType =
+	| 'fixed'
+	| 'per_unit'
+	| 'percent_revenue'
+	| 'per_order'
+	| 'per_inventory'
+	| 'percent_cogs';
 
-export interface CostGroupDInput {
-	/** Chi phí quản lý, marketing cố định (VND/tháng) */
-	managementCost: number;
-	/** Chi phí tài chính, lãi vay vốn lưu động (VND/tháng) */
-	financialInterestCost: number;
-	/** Tỷ lệ dự phòng rủi ro, hoàn hàng (% doanh thu) */
-	riskReservePercent: number;
-	/** Thuế khoán / thuế doanh thu (% doanh thu) */
-	taxPercent: number;
+export interface CostLedgerItem {
+	id: string;
+	code: string;
+	name: string;
+	group: CostGroupCode;
+	basis: CostBasisType;
+	/** Số tiền (VND) hoặc tỷ lệ (%) tùy theo basis */
+	amount: number;
+	/** Có điều chỉnh theo hệ số quy mô S^0.85 hay không */
+	scaleWithOperation: boolean;
+	active: boolean;
+	note?: string;
 }
 
 export interface AdjustmentFactorsInput {
-	/** Bật/tắt nhóm yếu tố điều chỉnh nâng cao (T, Q, S) */
 	enabled: boolean;
 	/** Chu kỳ nhập hàng T (ngày/lần nhập) */
 	importCycleDays: number;
-	/** Số lượng hàng mỗi lần nhập Q (sản phẩm/lần) */
+	/** Số lượng hàng mỗi lần nhập Q (tổng sp/lần nhập) */
 	batchQuantity: number;
-	/** Quy mô hoạt động S (hệ số, mặc định 1.0 = 1 điểm bán chuẩn) */
+	/** Quy mô hoạt động S (hệ số, mặc định 1.0) */
 	operationScale: number;
 }
 
@@ -91,26 +79,66 @@ export interface FinancialScenarioInput {
 	name: string;
 	businessType: 'retail' | 'minimart' | 'ecommerce' | 'custom';
 	description: string;
-	product: ProductRevenueInput;
-	costA: CostGroupAInput;
-	costB: CostGroupBInput;
-	costC: CostGroupCInput;
-	costD: CostGroupDInput;
+	/** Danh sách nhiều sản phẩm (từng loại sản phẩm p_i, x_i, c_i) */
+	products: ProductItem[];
+	/** ID sản phẩm đang được chọn để phân tích đường cầu & tối ưu giá chi tiết */
+	selectedProductId: string;
+	/** Danh sách nhiều khoản chi phí theo sổ quỹ (4 nhóm A, B, C, D) */
+	costItems: CostLedgerItem[];
 	adjustments: AdjustmentFactorsInput;
 	uncertainty: UncertaintyInput;
 	solverTolerance: number;
 }
 
+export interface ProductEvaluation {
+	id: string;
+	sku: string;
+	name: string;
+	category: string;
+	active: boolean;
+	price: number;
+	effectiveQuantity: number;
+	effectiveUnitCost: number;
+	revenue: number;
+	cogs: number;
+	grossProfit: number;
+	grossMarginPercent: number;
+	revenueSharePercent: number;
+	/** Sản lượng hòa vốn phân bổ theo cơ cấu bán hàng x_i* */
+	breakEvenQuantity: number | null;
+	demandFit: RegressionResult | null;
+	demandFitError: string | null;
+}
+
+export interface EvaluatedCostItem {
+	id: string;
+	code: string;
+	name: string;
+	group: CostGroupCode;
+	basis: CostBasisType;
+	amount: number;
+	active: boolean;
+	scaleWithOperation: boolean;
+	computedCost: number;
+	sharePercent: number;
+	note?: string;
+}
+
 export interface CostBreakdown {
+	/** Tổng giá vốn hàng nhập tự động từ danh sách sản phẩm (thuộc Nhóm A) */
+	productsCogs: number;
+	/** Chi phí bổ sung trong Sổ quỹ theo từng nhóm */
+	ledgerGroupA: number;
 	groupA: number;
 	groupB: number;
 	groupC: number;
 	groupD: number;
 	total: number;
-	effectiveUnitPurchaseCost: number;
+	averageUnitPurchaseCost: number;
 	ordersPerMonth: number;
 	averageInventory: number;
 	scaleMultiplier: number;
+	evaluatedItems: EvaluatedCostItem[];
 	shares: {
 		groupA: number;
 		groupB: number;
@@ -127,13 +155,13 @@ export interface MethodComparison {
 }
 
 export interface BreakEvenQuantityAnalysis {
+	/** Tổng sản lượng hòa vốn toàn cửa hàng X* (giữ nguyên cơ cấu tỷ trọng sản phẩm) */
 	breakEvenQuantity: number | null;
+	/** Doanh thu hòa vốn tương ứng R(X*) */
+	breakEvenRevenue: number | null;
 	status: 'reachable' | 'always-profitable' | 'unreachable';
-	/** Tỷ lệ hoàn thành mục tiêu hòa vốn = (x_dự_kiến / x*) * 100 (%) */
 	attainmentPercent: number;
-	/** Biên an toàn = (x_dự_kiến - x*) / x_dự_kiến (%) */
 	safetyMarginPercent: number | null;
-	/** Chênh lệch sản lượng so với điểm hòa vốn */
 	quantityGap: number | null;
 	comparison: MethodComparison | null;
 	note: string;
@@ -141,6 +169,8 @@ export interface BreakEvenQuantityAnalysis {
 
 export interface BreakEvenPriceAnalysis {
 	enabled: boolean;
+	productId: string | null;
+	productName: string;
 	profitableRange: [number, number] | null;
 	roots: number[];
 	optimalPrice: number | null;
@@ -152,11 +182,8 @@ export interface BreakEvenPriceAnalysis {
 export interface SensitivityItem {
 	id: string;
 	label: string;
-	/** Thay đổi lợi nhuận khi yếu tố giảm 10% */
 	profitAtMinus10: number;
-	/** Thay đổi lợi nhuận khi yếu tố tăng 10% */
 	profitAtPlus10: number;
-	/** Biên độ tác động tuyệt đối */
 	swing: number;
 }
 
@@ -176,28 +203,32 @@ export interface PriceChartPoint {
 }
 
 export interface FinancialAnalysisResult {
-	/** Sản lượng thực tế sử dụng để tính toán (từ input cố định hoặc D(p)) */
+	activeProductCount: number;
+	totalProductCount: number;
+	activeCostItemCount: number;
+	/** Tổng sản lượng tiêu thụ toàn cửa hàng X = sum(x_i) */
 	effectiveQuantity: number;
+	/** Đơn giá bán bình quân gia quyền */
+	weightedAveragePrice: number;
 	revenue: number;
 	costs: CostBreakdown;
 	profit: number;
 	profitMarginPercent: number;
+	costToRevenuePercent: number;
 	balanceStatus: 'profit' | 'breakeven' | 'loss';
-	/** Đạo hàm số: lợi nhuận biên theo sản lượng dP/dx và chi phí biên dC/dx */
 	marginalProfit: number;
 	marginalCost: number;
-	/** Kết quả khớp hàm cầu D(p) bằng Bình phương tối thiểu */
+	/** Kết quả đánh giá từng sản phẩm */
+	productResults: ProductEvaluation[];
+	/** Sản phẩm đang chọn để soi đường cầu & giá tối ưu */
+	selectedProductResult: ProductEvaluation | null;
+	/** Kết quả khớp hàm cầu của sản phẩm đang chọn */
 	demandFit: RegressionResult | null;
 	demandFitError: string | null;
-	/** Điểm cân bằng tài chính theo sản lượng x* */
 	quantityBreakEven: BreakEvenQuantityAnalysis;
-	/** Phân tích khoảng giá hòa vốn & giá tối ưu (khi bật hàm cầu D(p)) */
 	priceBreakEven: BreakEvenPriceAnalysis;
-	/** Sai số truyền lan cho lợi nhuận P */
 	errorPropagation: ErrorPropagationResult;
-	/** Phân tích độ nhạy ±10% (Tornado) */
 	sensitivity: SensitivityItem[];
-	/** Dữ liệu dựng biểu đồ (tính sẵn ở TS, Svelte chỉ render) */
 	quantitySeries: BreakEvenChartPoint[];
 	priceSeries: PriceChartPoint[];
 }

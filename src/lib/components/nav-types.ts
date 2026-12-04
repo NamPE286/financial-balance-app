@@ -24,16 +24,16 @@ export const APP_SECTIONS: SectionMeta[] = [
 	},
 	{
 		id: 'products',
-		label: 'Sản phẩm & Giá bán',
-		title: 'Sản phẩm & Chính sách giá bán',
-		subtitle: 'Thiết lập giá bán p, sản lượng x và ước lượng đường cầu x = D(p) theo dữ liệu khảo sát',
+		label: 'Danh sách sản phẩm',
+		title: 'Danh sách sản phẩm & Giá bán',
+		subtitle: 'Quản lý danh mục nhiều sản phẩm, giá bán pᵢ, giá vốn cᵢ, hàm cầu Dᵢ(pᵢ) và chiết khấu nội suy',
 		group: 'business'
 	},
 	{
 		id: 'costs',
-		label: 'Sổ chi phí (A–D)',
-		title: 'Sổ quản lý chi phí vận hành (A–D)',
-		subtitle: 'Quản lý giá vốn nhập hàng, bảng chiết khấu nội suy, logistics, điểm bán và rủi ro',
+		label: 'Sổ quỹ & Chi phí',
+		title: 'Sổ quỹ & Quản lý chi phí (A–D)',
+		subtitle: 'Theo dõi dòng thu — chi, tạo phiếu chi mới theo 4 nhóm A, B, C, D và kiểm soát tỷ trọng chi phí',
 		group: 'business'
 	},
 	{

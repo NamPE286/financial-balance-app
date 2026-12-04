@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
+	import { Card, CardContent } from '#lib/components/ui/card/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
@@ -9,415 +9,523 @@
 		Table,
 		TableBody,
 		TableCell,
+		TableFooter,
 		TableHead,
 		TableHeader,
 		TableRow
 	} from '#lib/components/ui/table/index.js';
 	import {
+		COST_BASIS_LABELS,
+		COST_GROUP_LABELS,
+		createCostLedgerItem,
 		formatPercent,
 		formatVND,
+		type CostBasisType,
+		type CostGroupCode,
 		type FinancialAnalysisResult,
 		type FinancialScenarioInput
 	} from '#lib/finance';
-	import { Plus, Trash2 } from '@lucide/svelte';
+	import {
+		ArrowDownCircle,
+		ArrowRight,
+		ArrowUpCircle,
+		Percent,
+		Plus,
+		Search,
+		Trash2,
+		Wallet,
+		X
+	} from '@lucide/svelte';
 
 	interface Props {
 		scenario: FinancialScenarioInput;
 		analysis: FinancialAnalysisResult;
+		onOpenProducts: () => void;
 	}
 
-	let { scenario = $bindable(), analysis }: Props = $props();
+	let { scenario = $bindable(), analysis, onOpenProducts }: Props = $props();
 
-	function addWholesaleTier() {
-		const last = scenario.costA.wholesaleTiers.at(-1);
-		const nextQty = last ? Math.round(last.x * 1.5) : 500;
-		const nextCost = last
-			? Math.max(1000, Math.round(last.y * 0.94))
-			: Math.round(scenario.costA.unitPurchaseCost * 0.9);
-		scenario.costA.wholesaleTiers = [
-			...scenario.costA.wholesaleTiers,
-			{ x: nextQty, y: nextCost }
-		];
+	let groupFilter: 'ALL' | CostGroupCode = $state('ALL');
+	let basisFilter: 'ALL' | CostBasisType = $state('ALL');
+	let searchQuery = $state('');
+	let showCreateForm = $state(false);
+
+	// Biểu mẫu Tạo phiếu chi mới
+	let draftName = $state('');
+	let draftGroup: CostGroupCode = $state('C');
+	let draftBasis: CostBasisType = $state('fixed');
+	let draftAmount = $state(2_000_000);
+	let draftScale = $state(true);
+	let draftNote = $state('');
+
+	let evaluatedById = $derived(new Map(analysis.costs.evaluatedItems.map((e) => [e.id, e])));
+
+	let filteredCostItems = $derived(
+		scenario.costItems.filter((item) => {
+			if (groupFilter !== 'ALL' && item.group !== groupFilter) return false;
+			if (basisFilter !== 'ALL' && item.basis !== basisFilter) return false;
+			const q = searchQuery.trim().toLowerCase();
+			if (q) {
+				const hit =
+					item.code.toLowerCase().includes(q) ||
+					item.name.toLowerCase().includes(q) ||
+					(item.note ?? '').toLowerCase().includes(q);
+				if (!hit) return false;
+			}
+			return true;
+		})
+	);
+
+	let showAutoCogsRow = $derived(
+		(groupFilter === 'ALL' || groupFilter === 'A') &&
+			basisFilter === 'ALL' &&
+			(searchQuery.trim() === '' ||
+				'giá vốn hàng nhập auto-cogs'.includes(searchQuery.trim().toLowerCase()))
+	);
+
+	let filteredTotalCost = $derived(
+		(showAutoCogsRow ? analysis.costs.productsCogs : 0) +
+			filteredCostItems.reduce((sum, item) => sum + (evaluatedById.get(item.id)?.computedCost ?? 0), 0)
+	);
+
+	const groupBadgeColor: Record<CostGroupCode, string> = {
+		A: 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300',
+		B: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
+		C: 'bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300',
+		D: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300'
+	};
+
+	const basisKeys = Object.keys(COST_BASIS_LABELS) as CostBasisType[];
+
+	function isPercentBasis(basis: CostBasisType): boolean {
+		return basis === 'percent_revenue' || basis === 'percent_cogs';
 	}
 
-	function removeWholesaleTier(index: number) {
-		if (scenario.costA.wholesaleTiers.length <= 2) return;
-		scenario.costA.wholesaleTiers = scenario.costA.wholesaleTiers.filter((_, i) => i !== index);
+	function handleCreateVoucher(event: SubmitEvent) {
+		event.preventDefault();
+		const created = createCostLedgerItem(scenario.costItems.length, {
+			name: draftName,
+			group: draftGroup,
+			basis: draftBasis,
+			amount: Number(draftAmount) || 0,
+			scaleWithOperation: draftScale,
+			note: draftNote
+		});
+		scenario.costItems = [created, ...scenario.costItems];
+		draftName = '';
+		draftNote = '';
+		draftAmount = draftBasis === 'fixed' ? 2_000_000 : 1;
+		showCreateForm = false;
 	}
 
-	let ledgerCards = $derived([
-		{ key: 'A', title: 'A. Nhập hàng & giá vốn', amount: analysis.costs.groupA, share: analysis.costs.shares.groupA, dot: 'bg-[var(--chart-3)]' },
-		{ key: 'B', title: 'B. Logistics & lưu trữ', amount: analysis.costs.groupB, share: analysis.costs.shares.groupB, dot: 'bg-[var(--chart-4)]' },
-		{ key: 'C', title: 'C. Vận hành điểm bán', amount: analysis.costs.groupC, share: analysis.costs.shares.groupC, dot: 'bg-[var(--chart-2)]' },
-		{ key: 'D', title: 'D. Quản lý & rủi ro', amount: analysis.costs.groupD, share: analysis.costs.shares.groupD, dot: 'bg-[var(--chart-5)]' }
-	]);
+	function handleDeleteVoucher(id: string) {
+		scenario.costItems = scenario.costItems.filter((c) => c.id !== id);
+	}
 </script>
 
 <div class="space-y-4">
-	<!-- Thanh tóm tắt Sổ chi phí (Sapo Cashbook Summary Strip) -->
+	<!-- 1. Thanh tổng hợp Sổ quỹ Sapo (Thu — Chi — Tồn quỹ — Tỷ lệ chi) -->
 	<Card class="border shadow-none">
 		<CardContent class="p-0">
 			<div class="grid divide-y sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-4 xl:divide-x">
-				{#each ledgerCards as item (item.key)}
-					<div class="p-4">
-						<div class="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-							<span class="flex items-center gap-1.5 font-medium">
-								<span class={`size-2 rounded-full ${item.dot}`}></span>
-								{item.title}
-							</span>
-							<Badge variant="outline" class="tabular-nums text-[10px]">
-								{formatPercent(item.share)}
-							</Badge>
-						</div>
-						<div class="mt-1.5 tabular-nums text-lg font-bold text-foreground">
-							{formatVND(item.amount)}
+				<div class="flex items-start gap-3 p-4">
+					<span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400">
+						<ArrowUpCircle class="size-5" aria-hidden="true" />
+					</span>
+					<div>
+						<div class="text-xs text-muted-foreground">Tổng thu dự kiến (Doanh thu R)</div>
+						<div class="mt-0.5 tabular-nums text-lg font-bold text-profit">
+							+{formatVND(analysis.revenue)}
 						</div>
 					</div>
-				{/each}
+				</div>
+
+				<div class="flex items-start gap-3 p-4">
+					<span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-rose-100 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400">
+						<ArrowDownCircle class="size-5" aria-hidden="true" />
+					</span>
+					<div>
+						<div class="text-xs text-muted-foreground">Tổng chi vận hành (A–D)</div>
+						<div class="mt-0.5 tabular-nums text-lg font-bold text-loss">
+							-{formatVND(analysis.costs.total)}
+						</div>
+						<div class="text-[11px] text-muted-foreground">
+							{analysis.activeCostItemCount} phiếu chi + giá vốn hàng nhập
+						</div>
+					</div>
+				</div>
+
+				<div class="flex items-start gap-3 p-4">
+					<span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sky-600 dark:bg-sky-500/15 dark:text-sky-400">
+						<Wallet class="size-5" aria-hidden="true" />
+					</span>
+					<div>
+						<div class="text-xs text-muted-foreground">Tồn quỹ / Lợi nhuận (P = R - C)</div>
+						<div
+							class="mt-0.5 tabular-nums text-lg font-bold"
+							class:text-profit={analysis.balanceStatus === 'profit'}
+							class:text-loss={analysis.balanceStatus === 'loss'}
+						>
+							{formatVND(analysis.profit)}
+						</div>
+					</div>
+				</div>
+
+				<div class="flex items-start gap-3 p-4">
+					<span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-violet-100 text-violet-600 dark:bg-violet-500/15 dark:text-violet-400">
+						<Percent class="size-5" aria-hidden="true" />
+					</span>
+					<div>
+						<div class="text-xs text-muted-foreground">Tỷ lệ chi phí / Doanh thu</div>
+						<div class="mt-0.5 tabular-nums text-lg font-bold">
+							{formatPercent(analysis.costToRevenuePercent)}
+						</div>
+						<div class="text-[11px] text-muted-foreground">
+							A: {formatPercent(analysis.costs.shares.groupA, 0)} · B: {formatPercent(analysis.costs.shares.groupB, 0)} · C: {formatPercent(analysis.costs.shares.groupC, 0)} · D: {formatPercent(analysis.costs.shares.groupD, 0)}
+						</div>
+					</div>
+				</div>
 			</div>
 		</CardContent>
 	</Card>
 
-	<!-- 4 Phiếu nhập chi phí A, B, C, D -->
-	<div class="grid items-start gap-4 lg:grid-cols-2">
-		<!-- A. Nhập hàng & giá vốn -->
-		<Card class="border shadow-none">
-			<CardHeader class="border-b px-5 py-3.5">
-				<div class="flex items-center justify-between gap-2">
-					<div>
-						<CardTitle class="text-sm font-semibold">A. Chi phí nhập hàng & giá vốn</CardTitle>
-						<CardDescription class="text-xs">
-							Đơn giá hiệu dụng hiện tại: {formatVND(analysis.costs.effectiveUnitPurchaseCost)}/sp
-						</CardDescription>
-					</div>
-					<Badge variant="secondary" class="tabular-nums">{formatVND(analysis.costs.groupA)}</Badge>
-				</div>
-			</CardHeader>
-			<CardContent class="space-y-4 p-5">
-				<div class="grid gap-4 sm:grid-cols-2">
-					<div>
-						<Label for="ledger-unit" class="text-xs">Đơn giá nhập chuẩn (VND/sp)</Label>
-						<Input
-							id="ledger-unit"
-							type="number"
-							inputmode="numeric"
-							min="0"
-							step="5000"
-							disabled={scenario.costA.useTieredWholesale}
-							bind:value={scenario.costA.unitPurchaseCost}
-							class="mt-1.5 tabular-nums"
-						/>
-					</div>
-					<div>
-						<Label for="ledger-order" class="text-xs">Phí cố định mỗi lần nhập (VND)</Label>
-						<Input
-							id="ledger-order"
-							type="number"
-							inputmode="numeric"
-							min="0"
-							step="100000"
-							bind:value={scenario.costA.orderProcessingCost}
-							class="mt-1.5 tabular-nums"
-						/>
-					</div>
+	<!-- 2. Bảng Sổ quỹ & Danh sách phiếu chi (Sapo Cashbook Screen) -->
+	<Card class="border shadow-none">
+		<!-- Group Tabs + Tạo phiếu chi -->
+		<div class="flex flex-wrap items-center justify-between gap-3 border-b px-5 pt-3">
+			<div class="flex flex-wrap items-center gap-1" role="tablist" aria-label="Lọc theo nhóm chi phí">
+				{#each [
+					{ id: 'ALL', label: 'Tất cả phiếu chi', amount: analysis.costs.total },
+					{ id: 'A', label: 'A. Nhập hàng', amount: analysis.costs.groupA },
+					{ id: 'B', label: 'B. Logistics', amount: analysis.costs.groupB },
+					{ id: 'C', label: 'C. Điểm bán', amount: analysis.costs.groupC },
+					{ id: 'D', label: 'D. Quản lý & rủi ro', amount: analysis.costs.groupD }
+				] as tab (tab.id)}
+					<button
+						type="button"
+						role="tab"
+						aria-selected={groupFilter === tab.id}
+						onclick={() => (groupFilter = tab.id as 'ALL' | CostGroupCode)}
+						class={`flex items-center gap-1.5 border-b-2 px-2.5 pb-2.5 text-xs font-medium transition-colors ${
+							groupFilter === tab.id
+								? 'border-primary text-primary'
+								: 'border-transparent text-muted-foreground hover:text-foreground'
+						}`}
+					>
+						<span>{tab.label}</span>
+						<span class="rounded bg-muted px-1.5 py-0.5 tabular-nums text-[10px] text-muted-foreground">
+							{formatVND(tab.amount)}
+						</span>
+					</button>
+				{/each}
+			</div>
+
+			<div class="pb-2.5">
+				<Button type="button" size="sm" onclick={() => (showCreateForm = !showCreateForm)}>
+					{#if showCreateForm}
+						<X class="size-3.5" aria-hidden="true" />
+						Đóng biểu mẫu
+					{:else}
+						<Plus class="size-3.5" aria-hidden="true" />
+						Tạo phiếu chi
+					{/if}
+				</Button>
+			</div>
+		</div>
+
+		<!-- Biểu mẫu Tạo phiếu chi mới -->
+		{#if showCreateForm}
+			<form
+				onsubmit={handleCreateVoucher}
+				class="space-y-3 border-b bg-sky-50/50 p-5 dark:bg-sky-500/5"
+			>
+				<div class="flex items-center justify-between">
+					<h2 class="text-xs font-semibold text-foreground">Tạo phiếu chi mới trong Sổ quỹ</h2>
+					<span class="text-[11px] text-muted-foreground">
+						Tự động tính vào tổng chi phí C và điểm hòa vốn X*
+					</span>
 				</div>
 
-				<div class="flex items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3">
+				<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+					<div class="lg:col-span-2">
+						<Label for="new-cost-name" class="text-xs">Tên khoản chi / Diễn giải *</Label>
+						<Input
+							id="new-cost-name"
+							type="text"
+							required
+							placeholder="Ví dụ: Thuê bảo vệ cửa hàng, Phí gói quà..."
+							bind:value={draftName}
+							class="mt-1 h-8 bg-card text-xs"
+						/>
+					</div>
+
 					<div>
-						<Label for="ledger-tiered" class="text-xs font-semibold">
-							Áp dụng bảng chiết khấu nhập sỉ (Nội suy)
+						<Label for="new-cost-group" class="text-xs">Nhóm chi phí</Label>
+						<select
+							id="new-cost-group"
+							bind:value={draftGroup}
+							class="mt-1 flex h-8 w-full rounded-md border border-input bg-card px-2.5 text-xs focus-visible:outline-2 focus-visible:outline-ring"
+						>
+							{#each (['A', 'B', 'C', 'D'] as CostGroupCode[]) as code (code)}
+								<option value={code}>{COST_GROUP_LABELS[code]}</option>
+							{/each}
+						</select>
+					</div>
+
+					<div>
+						<Label for="new-cost-basis" class="text-xs">Cách tính</Label>
+						<select
+							id="new-cost-basis"
+							bind:value={draftBasis}
+							onchange={() => {
+								draftScale = draftBasis === 'fixed';
+								if (isPercentBasis(draftBasis) && draftAmount > 50) draftAmount = 2;
+							}}
+							class="mt-1 flex h-8 w-full rounded-md border border-input bg-card px-2.5 text-xs focus-visible:outline-2 focus-visible:outline-ring"
+						>
+							{#each basisKeys as b (b)}
+								<option value={b}>{COST_BASIS_LABELS[b]}</option>
+							{/each}
+						</select>
+					</div>
+
+					<div>
+						<Label for="new-cost-amount" class="text-xs">
+							Định mức ({isPercentBasis(draftBasis) ? '%' : 'VND'}) *
 						</Label>
-						<p class="text-[11px] text-muted-foreground">
-							Tự động nội suy đơn giá nhập theo bậc số lượng (Cubic Spline / Tuyến tính / Newton)
-						</p>
+						<Input
+							id="new-cost-amount"
+							type="number"
+							inputmode="decimal"
+							required
+							min="0"
+							step="any"
+							bind:value={draftAmount}
+							class="mt-1 h-8 bg-card tabular-nums text-xs"
+						/>
 					</div>
-					<Switch id="ledger-tiered" bind:checked={scenario.costA.useTieredWholesale} />
 				</div>
 
-				{#if scenario.costA.useTieredWholesale}
-					<div class="space-y-3">
-						<div class="flex flex-wrap items-center justify-between gap-2">
-							<div class="flex gap-1.5">
-								{#each [
-									{ id: 'cubic-spline', label: 'Cubic Spline' },
-									{ id: 'piecewise-linear', label: 'Tuyến tính' },
-									{ id: 'newton', label: 'Newton' }
-								] as m (m.id)}
-									<Button
-										type="button"
-										size="xs"
-										variant={scenario.costA.interpolationMethod === m.id ? 'default' : 'outline'}
-										onclick={() => {
-											scenario.costA.interpolationMethod = m.id as
-												| 'cubic-spline'
-												| 'piecewise-linear'
-												| 'newton';
-										}}
-									>
-										{m.label}
-									</Button>
-								{/each}
-							</div>
+				<div class="flex flex-wrap items-center justify-between gap-3">
+					<div class="flex flex-wrap items-center gap-4">
+						<label class="inline-flex items-center gap-2 text-xs text-muted-foreground">
+							<input type="checkbox" bind:checked={draftScale} class="accent-primary" />
+							Tăng theo hệ số quy mô S^0.85 khi mở rộng
+						</label>
+						<Input
+							type="text"
+							aria-label="Ghi chú phiếu chi"
+							placeholder="Ghi chú thêm (không bắt buộc)"
+							bind:value={draftNote}
+							class="h-8 w-64 bg-card text-xs"
+						/>
+					</div>
 
-							<Button type="button" size="xs" variant="outline" onclick={addWholesaleTier}>
-								<Plus class="size-3.5" aria-hidden="true" />
-								Thêm bậc giá
-							</Button>
-						</div>
+					<div class="flex gap-2">
+						<Button
+							type="button"
+							size="sm"
+							variant="outline"
+							onclick={() => (showCreateForm = false)}
+						>
+							Hủy
+						</Button>
+						<Button type="submit" size="sm">Tạo phiếu chi</Button>
+					</div>
+				</div>
+			</form>
+		{/if}
 
-						<div class="overflow-hidden rounded-lg border">
-							<Table>
-								<TableHeader class="bg-muted/70">
-									<TableRow>
-										<TableHead class="text-xs">Mốc số lượng (sp)</TableHead>
-										<TableHead class="text-xs">Đơn giá nhập (VND/sp)</TableHead>
-										<TableHead class="w-12 text-right"></TableHead>
-									</TableRow>
-								</TableHeader>
-								<TableBody>
-									{#each scenario.costA.wholesaleTiers as tier, idx (idx)}
-										<TableRow>
-											<TableCell>
-												<Input
-													type="number"
-													inputmode="numeric"
-													aria-label={`Số lượng bậc ${idx + 1}`}
-													min="1"
-													step="50"
-													bind:value={tier.x}
-													class="h-8 tabular-nums text-xs"
-												/>
-											</TableCell>
-											<TableCell>
-												<Input
-													type="number"
-													inputmode="numeric"
-													aria-label={`Đơn giá bậc ${idx + 1}`}
-													min="0"
-													step="2000"
-													bind:value={tier.y}
-													class="h-8 tabular-nums text-xs"
-												/>
-											</TableCell>
-											<TableCell class="text-right">
-												<Button
-													type="button"
-													size="icon-xs"
-													variant="ghost"
-													disabled={scenario.costA.wholesaleTiers.length <= 2}
-													aria-label={`Xóa bậc ${idx + 1}`}
-													onclick={() => removeWholesaleTier(idx)}
-												>
-													<Trash2 class="size-3.5 text-muted-foreground" aria-hidden="true" />
-												</Button>
-											</TableCell>
-										</TableRow>
+		<!-- Sapo Search & Basis Filter Toolbar -->
+		<search class="flex flex-wrap items-center gap-2.5 border-b px-5 py-3">
+			<div class="relative min-w-56 flex-1">
+				<Search
+					class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+					aria-hidden="true"
+				/>
+				<Input
+					type="search"
+					aria-label="Tìm kiếm phiếu chi theo mã hoặc diễn giải"
+					placeholder="Tìm mã phiếu (PC001...), tên khoản chi, ghi chú..."
+					bind:value={searchQuery}
+					class="h-8 pl-8 text-xs"
+				/>
+			</div>
+
+			<select
+				aria-label="Lọc theo cách tính chi phí"
+				bind:value={basisFilter}
+				class="h-8 rounded-md border border-input bg-card px-2.5 text-xs text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+			>
+				<option value="ALL">Tất cả cách tính</option>
+				{#each basisKeys as b (b)}
+					<option value={b}>{COST_BASIS_LABELS[b]}</option>
+				{/each}
+			</select>
+		</search>
+
+		<!-- Bảng danh sách phiếu chi (Sapo Cashbook Table) -->
+		<div class="overflow-x-auto">
+			<Table>
+				<TableHeader class="bg-muted/70">
+					<TableRow>
+						<TableHead class="w-12 px-2 text-xs">Dùng</TableHead>
+						<TableHead class="min-w-44 px-2 text-xs">Mã & Hạng mục chi phí</TableHead>
+						<TableHead class="w-24 px-2 text-xs">Nhóm</TableHead>
+						<TableHead class="w-36 px-2 text-xs">Cách tính</TableHead>
+						<TableHead class="w-28 px-2 text-xs">Định mức</TableHead>
+						<TableHead class="px-2 text-right text-xs">Chi phí / tháng</TableHead>
+						<TableHead class="w-10 px-2 text-right"></TableHead>
+					</TableRow>
+				</TableHeader>
+				<TableBody>
+					<!-- Dòng hệ thống: Giá vốn tự động từ Danh sách sản phẩm -->
+					{#if showAutoCogsRow}
+						<TableRow class="bg-sky-50/60 dark:bg-sky-500/10">
+							<TableCell class="px-2">
+								<Badge variant="secondary" class="px-1.5 text-[10px]">Tự động</Badge>
+							</TableCell>
+							<TableCell class="px-2">
+								<div class="flex items-center gap-1.5">
+									<span class="font-mono text-[11px] font-semibold text-primary">AUTO-COGS</span>
+									<span class="text-xs font-semibold text-foreground">
+										Tổng giá vốn ({analysis.activeProductCount} SP đang bán)
+									</span>
+								</div>
+								<div class="text-[11px] text-muted-foreground">
+									Giá vốn BQ: {formatVND(analysis.costs.averageUnitPurchaseCost)}/sp
+								</div>
+							</TableCell>
+							<TableCell class="px-2">
+								<span class={`inline-flex rounded px-2 py-0.5 text-[11px] font-medium ${groupBadgeColor.A}`}>
+									Nhóm A
+								</span>
+							</TableCell>
+							<TableCell class="px-2 text-[11px] text-muted-foreground">
+								Tự động từ SP
+							</TableCell>
+							<TableCell class="px-2">
+								<Button type="button" size="xs" variant="outline" onclick={onOpenProducts}>
+									DS SP
+									<ArrowRight class="size-3" aria-hidden="true" />
+								</Button>
+							</TableCell>
+							<TableCell class="px-2 text-right tabular-nums text-xs font-bold text-foreground">
+								{formatVND(analysis.costs.productsCogs)}
+							</TableCell>
+							<TableCell class="px-2"></TableCell>
+						</TableRow>
+					{/if}
+
+					{#each filteredCostItems as item (item.id)}
+						{@const ev = evaluatedById.get(item.id)}
+						<TableRow class={!item.active ? 'opacity-50' : ''}>
+							<TableCell class="px-2">
+								<Switch
+									aria-label={`Áp dụng khoản chi ${item.name}`}
+									bind:checked={item.active}
+								/>
+							</TableCell>
+
+							<TableCell class="px-2">
+								<div class="flex items-center gap-1.5">
+									<span class="shrink-0 font-mono text-[11px] font-semibold text-primary">
+										{item.code}
+									</span>
+									<Input
+										type="text"
+										aria-label={`Tên khoản chi ${item.code}`}
+										bind:value={item.name}
+										class="h-8 min-w-32 text-xs font-medium"
+									/>
+								</div>
+							</TableCell>
+
+							<TableCell class="px-2">
+								<select
+									aria-label={`Nhóm chi phí cho ${item.code}`}
+									bind:value={item.group}
+									class={`h-8 w-full rounded-md border border-transparent px-1.5 text-xs font-medium ${groupBadgeColor[item.group]}`}
+								>
+									<option value="A">Nhóm A</option>
+									<option value="B">Nhóm B</option>
+									<option value="C">Nhóm C</option>
+									<option value="D">Nhóm D</option>
+								</select>
+							</TableCell>
+
+							<TableCell class="px-2">
+								<select
+									aria-label={`Cách tính cho ${item.code}`}
+									bind:value={item.basis}
+									class="h-8 w-full rounded-md border border-input bg-card px-1.5 text-xs"
+								>
+									{#each basisKeys as b (b)}
+										<option value={b}>{COST_BASIS_LABELS[b]}</option>
 									{/each}
-								</TableBody>
-							</Table>
-						</div>
-					</div>
-				{/if}
-			</CardContent>
-		</Card>
+								</select>
+							</TableCell>
 
-		<!-- B. Logistics & lưu trữ -->
-		<Card class="border shadow-none">
-			<CardHeader class="border-b px-5 py-3.5">
-				<div class="flex items-center justify-between gap-2">
-					<div>
-						<CardTitle class="text-sm font-semibold">B. Chi phí logistics & lưu trữ</CardTitle>
-						<CardDescription class="text-xs">
-							Vận chuyển giao nhận, lưu kho theo tồn bình quân và hao hụt hàng hóa
-						</CardDescription>
-					</div>
-					<Badge variant="secondary" class="tabular-nums">{formatVND(analysis.costs.groupB)}</Badge>
-				</div>
-			</CardHeader>
-			<CardContent class="grid gap-4 p-5 sm:grid-cols-2">
-				<div>
-					<Label for="ledger-ship" class="text-xs">Phí vận chuyển / đóng gói (VND/sp)</Label>
-					<Input
-						id="ledger-ship"
-						type="number"
-						inputmode="numeric"
-						min="0"
-						step="1000"
-						bind:value={scenario.costB.shippingCostPerUnit}
-						class="mt-1.5 tabular-nums"
-					/>
-				</div>
-				<div>
-					<Label for="ledger-store" class="text-xs">Phí lưu kho (VND/sp tồn bình quân)</Label>
-					<Input
-						id="ledger-store"
-						type="number"
-						inputmode="numeric"
-						min="0"
-						step="500"
-						bind:value={scenario.costB.storageCostPerUnit}
-						class="mt-1.5 tabular-nums"
-					/>
-				</div>
-				<div>
-					<Label for="ledger-spoil" class="text-xs">Tỷ lệ hao hụt / hư hỏng (%)</Label>
-					<Input
-						id="ledger-spoil"
-						type="number"
-						inputmode="decimal"
-						min="0"
-						max="50"
-						step="0.5"
-						bind:value={scenario.costB.spoilageRatePercent}
-						class="mt-1.5 tabular-nums"
-					/>
-				</div>
-				<div>
-					<Label for="ledger-wh" class="text-xs">Thuê kho bãi cố định (VND/tháng)</Label>
-					<Input
-						id="ledger-wh"
-						type="number"
-						inputmode="numeric"
-						min="0"
-						step="500000"
-						bind:value={scenario.costB.warehouseFixedCost}
-						class="mt-1.5 tabular-nums"
-					/>
-				</div>
-			</CardContent>
-		</Card>
+							<TableCell class="px-2">
+								<div class="flex items-center gap-1">
+									<Input
+										type="number"
+										inputmode="decimal"
+										aria-label={`Định mức ${item.name}`}
+										min="0"
+										step="any"
+										bind:value={item.amount}
+										class="h-8 w-24 tabular-nums text-xs"
+									/>
+									<span class="text-[11px] text-muted-foreground">
+										{isPercentBasis(item.basis) ? '%' : '₫'}
+									</span>
+								</div>
+							</TableCell>
 
-		<!-- C. Vận hành điểm bán -->
-		<Card class="border shadow-none">
-			<CardHeader class="border-b px-5 py-3.5">
-				<div class="flex items-center justify-between gap-2">
-					<div>
-						<CardTitle class="text-sm font-semibold">C. Chi phí vận hành điểm bán</CardTitle>
-						<CardDescription class="text-xs">
-							Mặt bằng cửa hàng, nhân sự bán hàng, điện nước POS và phí sàn TMĐT
-						</CardDescription>
-					</div>
-					<Badge variant="secondary" class="tabular-nums">{formatVND(analysis.costs.groupC)}</Badge>
-				</div>
-			</CardHeader>
-			<CardContent class="grid gap-4 p-5 sm:grid-cols-2">
-				<div>
-					<Label for="ledger-rent" class="text-xs">Thuê mặt bằng (VND/tháng)</Label>
-					<Input
-						id="ledger-rent"
-						type="number"
-						inputmode="numeric"
-						min="0"
-						step="1000000"
-						bind:value={scenario.costC.rentCost}
-						class="mt-1.5 tabular-nums"
-					/>
-				</div>
-				<div>
-					<Label for="ledger-staff" class="text-xs">Quỹ lương nhân sự (VND/tháng)</Label>
-					<Input
-						id="ledger-staff"
-						type="number"
-						inputmode="numeric"
-						min="0"
-						step="1000000"
-						bind:value={scenario.costC.staffCost}
-						class="mt-1.5 tabular-nums"
-					/>
-				</div>
-				<div>
-					<Label for="ledger-util" class="text-xs">Điện, nước, phần mềm POS (VND)</Label>
-					<Input
-						id="ledger-util"
-						type="number"
-						inputmode="numeric"
-						min="0"
-						step="500000"
-						bind:value={scenario.costC.utilitiesCost}
-						class="mt-1.5 tabular-nums"
-					/>
-				</div>
-				<div>
-					<Label for="ledger-platform" class="text-xs">Phí sàn / thanh toán (% doanh thu)</Label>
-					<Input
-						id="ledger-platform"
-						type="number"
-						inputmode="decimal"
-						min="0"
-						max="50"
-						step="0.5"
-						bind:value={scenario.costC.platformFeePercent}
-						class="mt-1.5 tabular-nums"
-					/>
-				</div>
-			</CardContent>
-		</Card>
+							<TableCell class="px-2 text-right tabular-nums text-xs font-semibold">
+								{formatVND(ev?.computedCost ?? 0)}
+								<div class="text-[10px] font-normal text-muted-foreground">
+									{formatPercent(ev?.sharePercent ?? 0, 1)}
+								</div>
+							</TableCell>
 
-		<!-- D. Quản lý, tài chính & rủi ro -->
-		<Card class="border shadow-none">
-			<CardHeader class="border-b px-5 py-3.5">
-				<div class="flex items-center justify-between gap-2">
-					<div>
-						<CardTitle class="text-sm font-semibold">D. Quản lý, tài chính & rủi ro</CardTitle>
-						<CardDescription class="text-xs">
-							Marketing, quản trị chung, lãi vay vốn lưu động, dự phòng hoàn đơn & thuế
-						</CardDescription>
-					</div>
-					<Badge variant="secondary" class="tabular-nums">{formatVND(analysis.costs.groupD)}</Badge>
-				</div>
-			</CardHeader>
-			<CardContent class="grid gap-4 p-5 sm:grid-cols-2">
-				<div>
-					<Label for="ledger-mgmt" class="text-xs">Quản lý & marketing (VND/tháng)</Label>
-					<Input
-						id="ledger-mgmt"
-						type="number"
-						inputmode="numeric"
-						min="0"
-						step="500000"
-						bind:value={scenario.costD.managementCost}
-						class="mt-1.5 tabular-nums"
-					/>
-				</div>
-				<div>
-					<Label for="ledger-interest" class="text-xs">Lãi vay / chi phí vốn (VND/tháng)</Label>
-					<Input
-						id="ledger-interest"
-						type="number"
-						inputmode="numeric"
-						min="0"
-						step="500000"
-						bind:value={scenario.costD.financialInterestCost}
-						class="mt-1.5 tabular-nums"
-					/>
-				</div>
-				<div>
-					<Label for="ledger-risk" class="text-xs">Dự phòng rủi ro / hoàn hàng (% DT)</Label>
-					<Input
-						id="ledger-risk"
-						type="number"
-						inputmode="decimal"
-						min="0"
-						max="30"
-						step="0.5"
-						bind:value={scenario.costD.riskReservePercent}
-						class="mt-1.5 tabular-nums"
-					/>
-				</div>
-				<div>
-					<Label for="ledger-tax" class="text-xs">Thuế doanh thu (% DT)</Label>
-					<Input
-						id="ledger-tax"
-						type="number"
-						inputmode="decimal"
-						min="0"
-						max="30"
-						step="0.5"
-						bind:value={scenario.costD.taxPercent}
-						class="mt-1.5 tabular-nums"
-					/>
-				</div>
-			</CardContent>
-		</Card>
-	</div>
+							<TableCell class="px-2 text-right">
+								<Button
+									type="button"
+									size="icon-xs"
+									variant="ghost"
+									aria-label={`Xóa phiếu chi ${item.code}`}
+									onclick={() => handleDeleteVoucher(item.id)}
+								>
+									<Trash2 class="size-3.5 text-muted-foreground" aria-hidden="true" />
+								</Button>
+							</TableCell>
+						</TableRow>
+					{:else}
+						{#if !showAutoCogsRow}
+							<TableRow>
+								<TableCell colspan={7} class="py-8 text-center text-xs text-muted-foreground">
+									Không có phiếu chi nào khớp bộ lọc. Bấm "+ Tạo phiếu chi" để thêm khoản chi mới.
+								</TableCell>
+							</TableRow>
+						{/if}
+					{/each}
+				</TableBody>
+				<TableFooter>
+					<TableRow>
+						<TableCell colspan={5} class="px-2 text-xs font-semibold">
+							Tổng chi phí đang hiển thị ({filteredCostItems.length} phiếu chi{showAutoCogsRow
+								? ' + Giá vốn tự động'
+								: ''})
+						</TableCell>
+						<TableCell class="px-2 text-right tabular-nums text-sm font-bold text-foreground">
+							{formatVND(filteredTotalCost)}
+						</TableCell>
+						<TableCell class="px-2"></TableCell>
+					</TableRow>
+				</TableFooter>
+			</Table>
+		</div>
+	</Card>
 </div>
