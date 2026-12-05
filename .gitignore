@@ -8,6 +8,7 @@ node_modules
 .cloudflare
 /.svelte-kit
 /build
+/.wrangler
 
 # OS
 .DS_Store

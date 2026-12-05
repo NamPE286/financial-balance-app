@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -18,7 +19,16 @@
 		formatQuantity,
 		type FinancialScenarioInput
 	} from '#lib/finance';
-	import { ArrowRight, Plus, Trash2, Truck, X } from '@lucide/svelte';
+	import {
+		ArrowRight,
+		ChevronLeft,
+		ChevronRight,
+		Plus,
+		SlidersHorizontal,
+		Trash2,
+		Truck,
+		X
+	} from '@lucide/svelte';
 
 	interface Props {
 		scenario: FinancialScenarioInput;
@@ -29,13 +39,19 @@
 
 	let showAddBatchForm = $state(false);
 	let filterProductId = $state('ALL');
+	/** ID sản phẩm đang mở menu điều chỉnh T, Q, S trong trang Kho */
+	let editingAdjustmentId: string | null = $state(null);
+
+	// Phân trang danh sách phiếu nhập kho (60–100 lượt nhập)
+	const PAGE_SIZE = 15;
+	let batchPage = $state(1);
 
 	// Form tạo phiếu nhập kho mới
 	let draftProductId = $state('');
 	let draftDate = $state(new Date().toISOString().slice(0, 10));
 	let draftQty = $state(100);
 	let draftUnitCost = $state(150_000);
-	let draftShipping = $state(250_000);
+	let draftShipping = $state(100_000);
 	let draftNote = $state('');
 
 	let allBatches = $derived(
@@ -45,6 +61,16 @@
 				.map((batch) => ({ prod, batch }))
 		)
 	);
+
+	let totalBatchPages = $derived(Math.max(1, Math.ceil(allBatches.length / PAGE_SIZE)));
+	let safeBatchPage = $derived(Math.min(batchPage, totalBatchPages));
+	let pagedBatches = $derived(
+		allBatches.slice((safeBatchPage - 1) * PAGE_SIZE, safeBatchPage * PAGE_SIZE)
+	);
+
+	function toggleItemAdjustmentMenu(productId: string) {
+		editingAdjustmentId = editingAdjustmentId === productId ? null : productId;
+	}
 
 	function toggleAddBatch() {
 		if (!showAddBatchForm && scenario.products.length > 0) {
@@ -67,8 +93,9 @@
 			shippingFee: Number(draftShipping) || 0,
 			note: draftNote
 		});
-		target.importBatches = [...target.importBatches, created];
+		target.importBatches = [created, ...target.importBatches];
 		draftNote = '';
+		batchPage = 1;
 		showAddBatchForm = false;
 	}
 
@@ -79,16 +106,18 @@
 	}
 </script>
 
-<!-- MÀN HÌNH KHO & NHẬP HÀNG (CHỈ ĐỂ NHẬP TỒN ĐẦU, PHIẾU NHẬP KHO & THAM SỐ T, Q, S — KHÔNG HIỆN ANALYTICS) -->
+<!-- MÀN HÌNH KHO & NHẬP HÀNG (THUẦN NHẬP LIỆU: TỒN ĐẦU + MENU CHỈNH T/Q/S TỪNG SP + PHIẾU NHẬP KHO) -->
 <div class="space-y-4">
-	<!-- 1. Bảng nhập Tồn kho đầu kỳ theo từng sản phẩm -->
+	<!-- 1. Tồn kho đầu kỳ & Menu điều chỉnh T, Q, S theo từng sản phẩm -->
 	<Card class="border shadow-none">
 		<CardHeader class="border-b px-5 py-3.5">
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				<div>
-					<CardTitle class="text-sm font-semibold">Tồn kho đầu kỳ theo từng sản phẩm</CardTitle>
+					<CardTitle class="text-sm font-semibold">
+						Tồn kho đầu kỳ & Điều chỉnh (T, Q, S) theo từng sản phẩm
+					</CardTitle>
 					<CardDescription class="text-xs">
-						Nhập số lượng tồn đầu kỳ và mở trang chi tiết sản phẩm để quản lý nhập kho sâu hơn
+						Nhập tồn đầu kỳ và bấm nút "T, Q, S" ở mỗi sản phẩm để cấu hình chu kỳ nhập, lô nhập và quy mô riêng
 					</CardDescription>
 				</div>
 				<Button
@@ -210,27 +239,25 @@
 
 		<CardContent class="p-0">
 			<div class="overflow-x-auto">
-				<Table class="min-w-[680px]">
+				<Table class="w-full">
 					<TableHeader class="bg-muted/70">
 						<TableRow>
-							<TableHead class="px-4 text-xs">Mã SKU</TableHead>
-							<TableHead class="px-4 text-xs">Tên sản phẩm</TableHead>
-							<TableHead class="w-36 px-4 text-xs">Tồn đầu kỳ (sp)</TableHead>
-							<TableHead class="w-36 px-4 text-xs">Số lượt nhập</TableHead>
-							<TableHead class="w-36 px-4 text-xs">Tổng SL nhập</TableHead>
-							<TableHead class="w-32 px-4 text-right text-xs">Thao tác</TableHead>
+							<TableHead class="px-2.5 text-xs">Sản phẩm</TableHead>
+							<TableHead class="w-24 px-2.5 text-xs">Tồn đầu</TableHead>
+							<TableHead class="w-28 px-2.5 text-xs">Lượt nhập</TableHead>
+							<TableHead class="px-2.5 text-xs">T · Q · S</TableHead>
+							<TableHead class="w-36 px-2.5 text-right text-xs">Thao tác</TableHead>
 						</TableRow>
 					</TableHeader>
 					<TableBody>
 						{#each scenario.products as prod (prod.id)}
-							<TableRow>
-								<TableCell class="px-4 font-mono text-xs text-muted-foreground">
-									{prod.sku}
+							{@const isMenuOpen = editingAdjustmentId === prod.id}
+							<TableRow class={isMenuOpen ? 'bg-sky-50/50 dark:bg-sky-500/10' : ''}>
+								<TableCell class="px-2.5">
+									<div class="text-xs font-semibold text-foreground">{prod.name}</div>
+									<div class="font-mono text-[10px] text-muted-foreground">{prod.sku}</div>
 								</TableCell>
-								<TableCell class="px-4 text-xs font-semibold text-foreground">
-									{prod.name}
-								</TableCell>
-								<TableCell class="px-4">
+								<TableCell class="px-2.5">
 									<Input
 										type="number"
 										inputmode="numeric"
@@ -238,31 +265,170 @@
 										min="0"
 										step="1"
 										bind:value={prod.stockQuantity}
-										class="h-8 w-28 tabular-nums text-xs"
+										class="h-8 w-20 tabular-nums text-xs"
 									/>
 								</TableCell>
-								<TableCell class="px-4 tabular-nums text-xs">
-									{prod.importBatches.length} lượt
+								<TableCell class="px-2.5 tabular-nums text-xs">
+									<div class="font-medium">{prod.importBatches.length} lượt</div>
+									<div class="text-[10px] text-muted-foreground">
+										+{formatQuantity(prod.importBatches.reduce((s, b) => s + b.quantity, 0))} sp
+									</div>
 								</TableCell>
-								<TableCell class="px-4 tabular-nums text-xs font-medium">
-									+{formatQuantity(prod.importBatches.reduce((s, b) => s + b.quantity, 0))} sp
+								<TableCell class="px-2.5 text-xs">
+									{#if prod.adjustments.enabled}
+										<div class="flex flex-wrap items-center gap-1 font-mono text-[10px]">
+											<Badge variant="outline" class="h-5 px-1.5">T={prod.adjustments.importCycleDays}d</Badge>
+											<Badge variant="outline" class="h-5 px-1.5">Q={prod.adjustments.batchQuantity}</Badge>
+											<Badge variant="outline" class="h-5 px-1.5">S={prod.adjustments.operationScale}x</Badge>
+										</div>
+									{:else}
+										<span class="text-muted-foreground">Tắt</span>
+									{/if}
 								</TableCell>
-								<TableCell class="px-4 text-right">
-									<Button
-										type="button"
-										size="xs"
-										variant="outline"
-										onclick={() => onOpenProductDetail(prod.id)}
-									>
-										Chi tiết SP
-										<ArrowRight class="size-3" aria-hidden="true" />
-									</Button>
+								<TableCell class="px-2.5 text-right">
+									<div class="inline-flex items-center gap-1">
+										<Button
+											type="button"
+											size="xs"
+											variant={isMenuOpen ? 'default' : 'secondary'}
+											aria-expanded={isMenuOpen}
+											onclick={() => toggleItemAdjustmentMenu(prod.id)}
+										>
+											<SlidersHorizontal class="size-3" aria-hidden="true" />
+											T, Q, S
+										</Button>
+										<Button
+											type="button"
+											size="xs"
+											variant="outline"
+											onclick={() => onOpenProductDetail(prod.id)}
+										>
+											Chi tiết
+											<ArrowRight class="size-3" aria-hidden="true" />
+										</Button>
+									</div>
 								</TableCell>
 							</TableRow>
+
+							<!-- Menu chỉnh yếu tố điều chỉnh T, Q, S riêng cho sản phẩm này -->
+							{#if isMenuOpen}
+								<TableRow class="bg-muted/30">
+									<TableCell colspan={5} class="p-3">
+										<div class="space-y-4 rounded-lg border bg-card p-4">
+											<div class="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+												<div>
+													<div class="text-xs font-semibold text-foreground">
+														Cấu hình yếu tố điều chỉnh (T, Q, S) · {prod.sku} — {prod.name}
+													</div>
+													<div class="text-[11px] text-muted-foreground">
+														Áp dụng riêng cho sản phẩm này (tính tồn kho mặc định, chiết khấu sỉ và hệ số quy mô S^0.85)
+													</div>
+												</div>
+												<div class="flex items-center gap-3">
+													<label class="inline-flex items-center gap-2 text-xs">
+														<span>Bật điều chỉnh</span>
+														<Switch bind:checked={prod.adjustments.enabled} />
+													</label>
+													<Button
+														type="button"
+														size="icon-xs"
+														variant="ghost"
+														aria-label="Đóng menu điều chỉnh"
+														onclick={() => (editingAdjustmentId = null)}
+													>
+														<X class="size-3.5" aria-hidden="true" />
+													</Button>
+												</div>
+											</div>
+
+											{#if prod.adjustments.enabled}
+												<div class="grid gap-5 md:grid-cols-3">
+													<div class="space-y-2">
+														<div class="flex items-center justify-between text-xs">
+															<Label for={`t-${prod.id}`} class="font-medium">
+																Chu kỳ nhập T (ngày)
+															</Label>
+															<Input
+																id={`t-${prod.id}`}
+																type="number"
+																inputmode="numeric"
+																min="1"
+																max="90"
+																bind:value={prod.adjustments.importCycleDays}
+																class="h-7 w-20 tabular-nums text-right text-xs"
+															/>
+														</div>
+														<Slider
+															type="single"
+															min={1}
+															max={60}
+															step={1}
+															bind:value={prod.adjustments.importCycleDays}
+														/>
+													</div>
+
+													<div class="space-y-2">
+														<div class="flex items-center justify-between text-xs">
+															<Label for={`q-${prod.id}`} class="font-medium">
+																Lô nhập Q (sp/lần)
+															</Label>
+															<Input
+																id={`q-${prod.id}`}
+																type="number"
+																inputmode="numeric"
+																min="5"
+																step="5"
+																bind:value={prod.adjustments.batchQuantity}
+																class="h-7 w-20 tabular-nums text-right text-xs"
+															/>
+														</div>
+														<Slider
+															type="single"
+															min={10}
+															max={1000}
+															step={10}
+															bind:value={prod.adjustments.batchQuantity}
+														/>
+													</div>
+
+													<div class="space-y-2">
+														<div class="flex items-center justify-between text-xs">
+															<Label for={`s-${prod.id}`} class="font-medium">
+																Quy mô S (hệ số)
+															</Label>
+															<Input
+																id={`s-${prod.id}`}
+																type="number"
+																inputmode="decimal"
+																min="0.25"
+																max="10"
+																step="0.25"
+																bind:value={prod.adjustments.operationScale}
+																class="h-7 w-20 tabular-nums text-right text-xs"
+															/>
+														</div>
+														<Slider
+															type="single"
+															min={0.5}
+															max={4}
+															step={0.25}
+															bind:value={prod.adjustments.operationScale}
+														/>
+													</div>
+												</div>
+											{:else}
+												<p class="text-xs text-muted-foreground">
+													Yếu tố điều chỉnh đang tắt cho sản phẩm này (mặc định quy mô S = 1.0x).
+												</p>
+											{/if}
+										</div>
+									</TableCell>
+								</TableRow>
+							{/if}
 						{:else}
 							<TableRow>
-								<TableCell colspan={6} class="py-10 text-center text-xs text-muted-foreground">
-									Chưa có sản phẩm nào. Hãy thêm sản phẩm ở trang Danh sách sản phẩm trước khi nhập kho.
+								<TableCell colspan={5} class="py-10 text-center text-xs text-muted-foreground">
+									Chưa có sản phẩm nào. Hãy thêm sản phẩm ở trang Danh sách sản phẩm hoặc nạp bộ dữ liệu mẫu.
 								</TableCell>
 							</TableRow>
 						{/each}
@@ -272,7 +438,7 @@
 		</CardContent>
 	</Card>
 
-	<!-- 2. Danh sách tất cả phiếu nhập kho đã ghi nhận -->
+	<!-- 2. Danh sách phiếu nhập kho (có phân trang cho 60–100 lượt nhập) -->
 	<Card class="border shadow-none">
 		<CardHeader class="border-b px-5 py-3.5">
 			<div class="flex flex-wrap items-center justify-between gap-2">
@@ -280,7 +446,7 @@
 					<Truck class="size-4 text-primary" aria-hidden="true" />
 					<div>
 						<CardTitle class="text-sm font-semibold">
-							Danh sách phiếu nhập kho ({allBatches.length} lượt)
+							Danh sách phiếu nhập kho ({allBatches.length} lượt nhập)
 						</CardTitle>
 						<CardDescription class="text-xs">
 							Chỉnh sửa trực tiếp ngày nhập, số lượng, đơn giá nhập và phí vận chuyển từng lô
@@ -292,11 +458,12 @@
 					<select
 						aria-label="Lọc phiếu nhập theo sản phẩm"
 						bind:value={filterProductId}
+						onchange={() => (batchPage = 1)}
 						class="h-8 rounded-md border border-input bg-card px-2.5 text-xs"
 					>
-						<option value="ALL">Tất cả sản phẩm</option>
+						<option value="ALL">Tất cả sản phẩm ({scenario.products.reduce((s, p) => s + p.importBatches.length, 0)})</option>
 						{#each scenario.products as prod (prod.id)}
-							<option value={prod.id}>{prod.sku} · {prod.name}</option>
+							<option value={prod.id}>{prod.sku} · {prod.name} ({prod.importBatches.length})</option>
 						{/each}
 					</select>
 				{/if}
@@ -309,7 +476,7 @@
 					<TableHeader class="bg-muted/70">
 						<TableRow>
 							<TableHead class="w-24 px-3 text-xs">Mã phiếu</TableHead>
-							<TableHead class="min-w-44 px-3 text-xs">Sản phẩm</TableHead>
+							<TableHead class="min-w-48 px-3 text-xs">Sản phẩm</TableHead>
 							<TableHead class="w-36 px-3 text-xs">Ngày nhập</TableHead>
 							<TableHead class="w-28 px-3 text-xs">SL nhập (sp)</TableHead>
 							<TableHead class="w-32 px-3 text-xs">Đơn giá (₫)</TableHead>
@@ -318,7 +485,7 @@
 						</TableRow>
 					</TableHeader>
 					<TableBody>
-						{#each allBatches as row (row.batch.id)}
+						{#each pagedBatches as row (row.batch.id)}
 							<TableRow>
 								<TableCell class="px-3 font-mono text-xs font-semibold text-primary">
 									{row.batch.code}
@@ -390,147 +557,42 @@
 					</TableBody>
 				</Table>
 			</div>
+
+			{#if totalBatchPages > 1}
+				<div class="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 text-xs text-muted-foreground">
+					<span>
+						Hiển thị {(safeBatchPage - 1) * PAGE_SIZE + 1}–{Math.min(
+							safeBatchPage * PAGE_SIZE,
+							allBatches.length
+						)} / {allBatches.length} phiếu nhập
+					</span>
+					<div class="flex items-center gap-1.5">
+						<Button
+							type="button"
+							size="xs"
+							variant="outline"
+							disabled={safeBatchPage <= 1}
+							onclick={() => (batchPage = Math.max(1, safeBatchPage - 1))}
+						>
+							<ChevronLeft class="size-3.5" aria-hidden="true" />
+							Trước
+						</Button>
+						<span class="px-2 font-mono text-xs text-foreground">
+							Trang {safeBatchPage} / {totalBatchPages}
+						</span>
+						<Button
+							type="button"
+							size="xs"
+							variant="outline"
+							disabled={safeBatchPage >= totalBatchPages}
+							onclick={() => (batchPage = Math.min(totalBatchPages, safeBatchPage + 1))}
+						>
+							Sau
+							<ChevronRight class="size-3.5" aria-hidden="true" />
+						</Button>
+					</div>
+				</div>
+			{/if}
 		</CardContent>
 	</Card>
-
-	<!-- 3. Nhập tham số điều chỉnh (T, Q, S) & Biên độ sai số đầu vào -->
-	<div class="grid items-start gap-4 lg:grid-cols-2">
-		<Card class="border shadow-none">
-			<CardHeader class="border-b px-5 py-3.5">
-				<div class="flex items-center justify-between gap-2">
-					<div>
-						<CardTitle class="text-sm font-semibold">Yếu tố điều chỉnh mặc định (T, Q, S)</CardTitle>
-						<CardDescription class="text-xs">
-							Dùng khi chưa nhập phiếu nhập cụ thể, và điều chỉnh quy mô chi phí cố định
-						</CardDescription>
-					</div>
-					<Switch
-						id="inv-adj-switch"
-						aria-label="Bật yếu tố điều chỉnh T, Q, S"
-						bind:checked={scenario.adjustments.enabled}
-					/>
-				</div>
-			</CardHeader>
-
-			<CardContent class="space-y-4 p-5">
-				{#if scenario.adjustments.enabled}
-					<div class="space-y-2">
-						<div class="flex items-center justify-between gap-3">
-							<Label for="inv-t" class="text-xs font-medium">1. Chu kỳ nhập mặc định T (ngày)</Label>
-							<Input
-								id="inv-t"
-								type="number"
-								inputmode="numeric"
-								min="1"
-								max="90"
-								bind:value={scenario.adjustments.importCycleDays}
-								class="h-8 w-24 tabular-nums text-right text-xs"
-							/>
-						</div>
-						<Slider type="single" min={1} max={60} step={1} bind:value={scenario.adjustments.importCycleDays} />
-					</div>
-
-					<div class="space-y-2">
-						<div class="flex items-center justify-between gap-3">
-							<Label for="inv-q" class="text-xs font-medium">2. Quy mô lô nhập mặc định Q (sp)</Label>
-							<Input
-								id="inv-q"
-								type="number"
-								inputmode="numeric"
-								min="10"
-								step="1"
-								bind:value={scenario.adjustments.batchQuantity}
-								class="h-8 w-24 tabular-nums text-right text-xs"
-							/>
-						</div>
-						<Slider type="single" min={20} max={2000} step={10} bind:value={scenario.adjustments.batchQuantity} />
-					</div>
-
-					<div class="space-y-2">
-						<div class="flex items-center justify-between gap-3">
-							<Label for="inv-s" class="text-xs font-medium">3. Quy mô hoạt động S (hệ số)</Label>
-							<Input
-								id="inv-s"
-								type="number"
-								inputmode="decimal"
-								min="0.25"
-								max="10"
-								step="0.25"
-								bind:value={scenario.adjustments.operationScale}
-								class="h-8 w-24 tabular-nums text-right text-xs"
-							/>
-						</div>
-						<Slider type="single" min={0.5} max={4} step={0.25} bind:value={scenario.adjustments.operationScale} />
-					</div>
-				{:else}
-					<div class="rounded-lg border border-dashed p-5 text-center text-xs text-muted-foreground">
-						Đang tắt yếu tố điều chỉnh (quy mô S = 1.0x).
-					</div>
-				{/if}
-			</CardContent>
-		</Card>
-
-		<Card class="border shadow-none">
-			<CardHeader class="border-b px-5 py-3.5">
-				<CardTitle class="text-sm font-semibold">Biên độ sai số đầu vào (±%)</CardTitle>
-				<CardDescription class="text-xs">
-					Khai báo mức dao động dự kiến để trang Báo cáo tính vùng sai số truyền lan
-				</CardDescription>
-			</CardHeader>
-			<CardContent class="grid gap-4 p-5 sm:grid-cols-2">
-				<div>
-					<Label for="unc-p" class="text-xs">Sai số giá bán (±%)</Label>
-					<Input
-						id="unc-p"
-						type="number"
-						inputmode="decimal"
-						min="0"
-						max="50"
-						step="1"
-						bind:value={scenario.uncertainty.pricePercent}
-						class="mt-1.5 tabular-nums"
-					/>
-				</div>
-				<div>
-					<Label for="unc-x" class="text-xs">Sai số sản lượng (±%)</Label>
-					<Input
-						id="unc-x"
-						type="number"
-						inputmode="decimal"
-						min="0"
-						max="50"
-						step="1"
-						bind:value={scenario.uncertainty.quantityPercent}
-						class="mt-1.5 tabular-nums"
-					/>
-				</div>
-				<div>
-					<Label for="unc-a" class="text-xs">Biến động giá nhập (±%)</Label>
-					<Input
-						id="unc-a"
-						type="number"
-						inputmode="decimal"
-						min="0"
-						max="50"
-						step="1"
-						bind:value={scenario.uncertainty.purchaseCostPercent}
-						class="mt-1.5 tabular-nums"
-					/>
-				</div>
-				<div>
-					<Label for="unc-fix" class="text-xs">Biến động chi phí cố định (±%)</Label>
-					<Input
-						id="unc-fix"
-						type="number"
-						inputmode="decimal"
-						min="0"
-						max="50"
-						step="1"
-						bind:value={scenario.uncertainty.fixedCostPercent}
-						class="mt-1.5 tabular-nums"
-					/>
-				</div>
-			</CardContent>
-		</Card>
-	</div>
 </div>

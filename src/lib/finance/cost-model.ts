@@ -28,7 +28,7 @@ export const COST_BASIS_LABELS: Record<CostBasisType, string> = {
 
 /**
  * Dự báo tồn kho, giá vốn bình quân gia quyền & xu hướng giá nhập cho từng sản phẩm
- * dựa trên tồn kho đầu kỳ và danh sách các lượt nhập hàng thực tế.
+ * dựa trên tồn kho đầu kỳ, danh sách lượt nhập hàng thực tế và yếu tố điều chỉnh T_i, Q_i của riêng SP.
  */
 export function forecastProductInventory(
 	product: ProductItem,
@@ -37,6 +37,7 @@ export function forecastProductInventory(
 	const openingStock = Math.max(0, product.stockQuantity || 0);
 	const openingUnitCost = Math.max(0, product.unitCost || 0);
 	const sales = Math.max(0, expectedSalesQty);
+	const adj = product.adjustments;
 
 	const batches = product.importBatches ?? [];
 	let totalImportedQuantity = 0;
@@ -57,24 +58,24 @@ export function forecastProductInventory(
 	const projectedEndingStock = availableStock - sales;
 	const shortageQuantity = projectedEndingStock < 0 ? Math.abs(projectedEndingStock) : 0;
 
-	// Tồn kho bình quân thực tế trong kỳ
+	// Tồn kho bình quân: ưu tiên số liệu tồn đầu + nhập thực; nếu trống dùng T_i, Q_i của chính SP
 	const averageInventory =
 		availableStock > 0
 			? (openingStock + Math.max(0, projectedEndingStock)) / 2
-			: sales * 0.25;
+			: adj?.enabled
+				? Math.max(1, adj.batchQuantity) / 2 + (sales * Math.max(1, adj.importCycleDays)) / 60
+				: sales * 0.25;
 
-	// Số ngày đủ hàng (Days of Cover) dựa trên tốc độ bán 30 ngày/tháng
 	const dailySales = sales / 30;
 	const daysOfCover = dailySales > 1e-9 ? availableStock / dailySales : null;
 
-	// Giá vốn bình quân gia quyền từ tồn đầu kỳ + các lượt nhập hàng
 	const totalUnitsForCost = openingStock + totalImportedQuantity;
 	const weightedAverageUnitCost =
 		totalUnitsForCost > 1e-9
 			? (openingStock * openingUnitCost + totalBatchGoodsCost) / totalUnitsForCost
 			: openingUnitCost;
 
-	// Dự báo đơn giá nhập lượt tiếp theo bằng Bình phương tối thiểu (khi có >= 2 lượt nhập)
+	// Dự báo đơn giá nhập lô tiếp theo bằng Bình phương tối thiểu (khi có >= 2 lượt nhập)
 	let predictedNextImportCost: number | null = null;
 	let importCostSlope: number | null = null;
 	const validBatchCosts = batches
@@ -96,7 +97,6 @@ export function forecastProductInventory(
 	if (projectedEndingStock < 0) {
 		stockStatus = 'stockout';
 	} else if (daysOfCover !== null && daysOfCover < 37) {
-		// Còn dưới ~7 ngày tồn dự phòng sau khi bán hết sản lượng tháng
 		stockStatus = 'low';
 	} else if (daysOfCover !== null && daysOfCover > 90) {
 		stockStatus = 'overstock';
@@ -120,12 +120,6 @@ export function forecastProductInventory(
 	};
 }
 
-/**
- * Tính đơn giá vốn hiệu dụng của 1 sản phẩm:
- * - Nếu bật bảng giá chiết khấu nhập sỉ: dùng Nội suy theo khối lượng.
- * - Nếu có các lượt nhập hàng thực tế: dùng Giá vốn bình quân gia quyền (tồn đầu + phiếu nhập).
- * - Ngược lại: dùng đơn giá nhập chuẩn unitCost.
- */
 export function evaluateProductUnitCost(
 	product: ProductItem,
 	referenceVolume: number
@@ -149,63 +143,23 @@ export interface VolumeSnapshot {
 }
 
 /**
- * Tính tổng chi phí toàn cửa hàng C(x_1..x_n, I_0, Q_{ij}, T, Q, S) từ:
- * 1. Giá vốn hàng bán & phí vận chuyển lô nhập của từng sản phẩm (Nhóm A)
- * 2. Toàn bộ các phiếu chi trong Sổ quỹ (costItems) thuộc 4 nhóm A, B, C, D
+ * Tính tổng chi phí toàn cửa hàng C(x_1..x_n, I_0, Q_{ij}, T_i, Q_i, S_i)
+ * với yếu tố điều chỉnh T_i, Q_i, S_i được cấu hình riêng cho từng sản phẩm.
  */
 export function evaluatePortfolioCosts(
 	input: FinancialScenarioInput,
 	snapshot: VolumeSnapshot
 ): CostBreakdown {
-	const { adjustments, costItems } = input;
+	const { costItems } = input;
 
 	let totalQuantity = 0;
 	let totalRevenue = 0;
 	let productsCogs = 0;
 	let batchShippingFees = 0;
-	let realBatchCount = 0;
-	let realInventoryTotal = 0;
-	let hasRealInventoryData = false;
-
-	const scale = adjustments.enabled ? Math.max(0.25, adjustments.operationScale) : 1;
-	const scaleMultiplier = adjustments.enabled ? Math.pow(scale, 0.85) : 1;
-	const cycleDays = adjustments.enabled ? Math.max(1, adjustments.importCycleDays) : 30;
-	const batchQ = adjustments.enabled ? Math.max(1, adjustments.batchQuantity) : 1;
-
-	for (const item of snapshot.productVolumes) {
-		if (!item.product.active) continue;
-		const qty = Math.max(0, item.quantity);
-		const price = Math.max(0, item.price);
-		totalQuantity += qty;
-		totalRevenue += qty * price;
-
-		const inv = forecastProductInventory(item.product, qty);
-		if (inv.openingStock > 0 || inv.importBatchCount > 0) {
-			hasRealInventoryData = true;
-		}
-		realBatchCount += inv.importBatchCount;
-		batchShippingFees += inv.totalBatchShippingFee;
-		realInventoryTotal += inv.averageInventory;
-	}
-
-	const effectiveBatchQ = adjustments.enabled ? batchQ : Math.max(1, totalQuantity);
-
-	// Ưu tiên số lượt nhập thực tế nếu người dùng đã nhập phiếu nhập cho sản phẩm
-	const ordersPerMonth =
-		realBatchCount > 0
-			? realBatchCount
-			: adjustments.enabled
-				? Math.max(30 / cycleDays, totalQuantity > 0 ? totalQuantity / effectiveBatchQ : 0)
-				: totalQuantity > 0
-					? 1
-					: 0;
-
-	// Ưu tiên tồn kho bình quân thực tế từ tồn đầu + lượt nhập từng SP
-	const averageInventory = hasRealInventoryData
-		? realInventoryTotal
-		: adjustments.enabled
-			? effectiveBatchQ / 2 + (totalQuantity * cycleDays) / 60
-			: totalQuantity * 0.25;
+	let ordersPerMonth = 0;
+	let averageInventory = 0;
+	let weightedScaleSum = 0;
+	let scaleWeightTotal = 0;
 
 	const perProductMetrics = new Map<
 		string,
@@ -215,6 +169,7 @@ export function evaluatePortfolioCosts(
 			cogs: number;
 			orders: number;
 			avgInventory: number;
+			scaleMultiplier: number;
 			active: boolean;
 		}
 	>();
@@ -227,30 +182,59 @@ export function evaluatePortfolioCosts(
 				cogs: 0,
 				orders: 0,
 				avgInventory: 0,
+				scaleMultiplier: 1,
 				active: false
 			});
 			continue;
 		}
+
 		const qty = Math.max(0, item.quantity);
 		const price = Math.max(0, item.price);
-		const share = totalQuantity > 1e-9 ? qty / totalQuantity : 0;
-		const productPricingVol = adjustments.enabled
-			? Math.max(effectiveBatchQ * share, qty)
-			: qty;
-		const unitCost = evaluateProductUnitCost(item.product, productPricingVol);
-		const prodCogs = qty * unitCost;
+		const rev = qty * price;
+		const adj = item.product.adjustments;
+		const prodScale = adj?.enabled ? Math.max(0.25, adj.operationScale) : 1;
+		const prodScaleMul = adj?.enabled ? Math.pow(prodScale, 0.85) : 1;
+		const prodCycle = adj?.enabled ? Math.max(1, adj.importCycleDays) : 30;
+		const prodBatchQ = adj?.enabled ? Math.max(1, adj.batchQuantity) : Math.max(1, qty);
+
 		const inv = forecastProductInventory(item.product, qty);
+		const prodOrders =
+			inv.importBatchCount > 0
+				? inv.importBatchCount
+				: adj?.enabled
+					? Math.max(30 / prodCycle, qty > 0 ? qty / prodBatchQ : 0)
+					: qty > 0
+						? 1
+						: 0;
+
+		const pricingVol = adj?.enabled ? Math.max(prodBatchQ, qty) : qty;
+		const unitCost = evaluateProductUnitCost(item.product, pricingVol);
+		const prodCogs = qty * unitCost;
+
+		totalQuantity += qty;
+		totalRevenue += rev;
 		productsCogs += prodCogs;
+		batchShippingFees += inv.totalBatchShippingFee;
+		ordersPerMonth += prodOrders;
+		averageInventory += inv.averageInventory;
+
+		const weight = Math.max(1, rev);
+		weightedScaleSum += prodScaleMul * weight;
+		scaleWeightTotal += weight;
 
 		perProductMetrics.set(item.product.id, {
 			quantity: qty,
-			revenue: qty * price,
+			revenue: rev,
 			cogs: prodCogs,
-			orders: inv.importBatchCount > 0 ? inv.importBatchCount : ordersPerMonth * share,
+			orders: prodOrders,
 			avgInventory: inv.averageInventory,
+			scaleMultiplier: prodScaleMul,
 			active: true
 		});
 	}
+
+	const portfolioScaleMultiplier =
+		scaleWeightTotal > 1e-9 ? weightedScaleSum / scaleWeightTotal : 1;
 
 	const groupTotals: Record<CostGroupCode, number> = {
 		A: productsCogs + batchShippingFees,
@@ -266,10 +250,11 @@ export function evaluatePortfolioCosts(
 		let computed = 0;
 		if (entry.active) {
 			const val = Math.max(0, entry.amount);
-			const sMul = entry.scaleWithOperation ? scaleMultiplier : 1;
 			const scoped = entry.productId ? perProductMetrics.get(entry.productId) : undefined;
+			const sMul = entry.scaleWithOperation
+				? (scoped?.scaleMultiplier ?? portfolioScaleMultiplier)
+				: 1;
 
-			// Nếu phiếu chi gắn riêng cho 1 SP đang tạm ngừng thì không tính chi phí
 			if (!entry.productId || scoped?.active) {
 				const baseQty = scoped ? scoped.quantity : totalQuantity;
 				const baseRev = scoped ? scoped.revenue : totalRevenue;
@@ -340,7 +325,7 @@ export function evaluatePortfolioCosts(
 		averageUnitPurchaseCost: totalQuantity > 1e-9 ? productsCogs / totalQuantity : 0,
 		ordersPerMonth,
 		averageInventory,
-		scaleMultiplier,
+		scaleMultiplier: portfolioScaleMultiplier,
 		evaluatedItems,
 		shares: {
 			groupA: (groupTotals.A / safeTotal) * 100,

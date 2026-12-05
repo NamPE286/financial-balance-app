@@ -1,6 +1,7 @@
 export * from './types';
 export * from './clone';
 export * from './demand-model';
+export * from './uncertainty-model';
 export * from './cost-model';
 export * from './balance-engine';
 export * from './presets';

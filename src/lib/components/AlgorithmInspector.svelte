@@ -227,9 +227,9 @@
 
 		<Card>
 			<CardHeader class="pb-3">
-				<CardTitle class="text-sm">3. Lý thuyết sai số & Sai số truyền lan</CardTitle>
+				<CardTitle class="text-sm">3. Lý thuyết sai số & Sai số truyền lan (Tự động tính)</CardTitle>
 				<CardDescription class="text-xs">
-					Tính đạo hàm riêng số ∂P/∂vᵢ để ước lượng vùng dao động lợi nhuận
+					Biên độ sai số đầu vào tự suy ra từ CV phiếu nhập, RMSE hàm cầu D(p) và phân tán sổ quỹ
 				</CardDescription>
 			</CardHeader>
 			<CardContent class="space-y-3">
@@ -258,7 +258,7 @@
 					<Table>
 						<TableHeader>
 							<TableRow>
-								<TableHead>Biến đầu vào</TableHead>
+								<TableHead>Biến đầu vào (tự ước lượng)</TableHead>
 								<TableHead class="text-right">Đóng góp ΔP</TableHead>
 								<TableHead class="text-right">Tỷ trọng</TableHead>
 							</TableRow>
@@ -281,4 +281,61 @@
 			</CardContent>
 		</Card>
 	</div>
+
+	<!-- 4. BẢNG BIÊN ĐỘ SAI SỐ TỰ TÍNH THEO TỪNG SẢN PHẨM -->
+	{#if analysis.productResults.length > 0}
+		<Card>
+			<CardHeader class="pb-3">
+				<CardTitle class="text-sm">4. Biên độ sai số tự động tính toán theo từng sản phẩm</CardTitle>
+				<CardDescription class="text-xs">
+					Hệ thống tự tính Δpᵢ%, Δxᵢ%, Δcᵢ% từ chuỗi phiếu nhập thực tế và sai số khớp RMSE của từng mặt hàng
+				</CardDescription>
+			</CardHeader>
+			<CardContent>
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<div
+					tabindex="0"
+					role="region"
+					aria-label="Bảng biên độ sai số tự tính theo từng sản phẩm"
+					class="responsive-table-region rounded-md border"
+				>
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Sản phẩm</TableHead>
+								<TableHead class="text-right">Δpᵢ (%)</TableHead>
+								<TableHead class="text-right">Δxᵢ (%)</TableHead>
+								<TableHead class="text-right">Δcᵢ (%)</TableHead>
+								<TableHead class="text-right">Sai số RSS đóng góp</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{#each analysis.productResults.filter((p) => p.active) as prod (prod.id)}
+								<TableRow>
+									<TableCell class="text-xs font-medium">
+										{prod.sku} · {prod.name}
+										<div class="text-[10px] text-muted-foreground">
+											{prod.uncertainty.unitCostSource} · {prod.uncertainty.quantitySource}
+										</div>
+									</TableCell>
+									<TableCell class="text-right font-mono text-xs">
+										±{prod.uncertainty.pricePercent.toFixed(1)}%
+									</TableCell>
+									<TableCell class="text-right font-mono text-xs">
+										±{prod.uncertainty.quantityPercent.toFixed(1)}%
+									</TableCell>
+									<TableCell class="text-right font-mono text-xs">
+										±{prod.uncertainty.unitCostPercent.toFixed(1)}%
+									</TableCell>
+									<TableCell class="text-right font-mono text-xs font-semibold">
+										±{formatVND(prod.uncertainty.contributionError.rssAbsoluteError)}
+									</TableCell>
+								</TableRow>
+							{/each}
+						</TableBody>
+					</Table>
+				</div>
+			</CardContent>
+		</Card>
+	{/if}
 </div>

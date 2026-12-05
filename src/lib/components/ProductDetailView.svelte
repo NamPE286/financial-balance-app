@@ -1119,6 +1119,64 @@
 						</Card>
 					{/if}
 				{/if}
+
+				<!-- 5. Biên độ sai số tự động tính toán & Sai số truyền lan của riêng sản phẩm -->
+				<Card class="border shadow-none">
+					<CardHeader class="border-b px-5 py-3.5">
+						<CardTitle class="text-sm font-semibold">
+							5. Biên độ sai số tự tính toán & Sai số truyền lan cho {product.name}
+						</CardTitle>
+						<CardDescription class="text-xs">
+							Tự động suy ra từ hệ số biến thiên (CV) của chuỗi phiếu nhập & RMSE hàm cầu D(p)
+						</CardDescription>
+					</CardHeader>
+					<CardContent class="space-y-4 p-5 text-xs">
+						<div class="grid gap-3 sm:grid-cols-3">
+							<div class="rounded-lg border bg-muted/30 p-3">
+								<div class="text-[11px] text-muted-foreground">Biên sai số giá bán Δpᵢ</div>
+								<div class="mt-0.5 font-mono text-base font-bold">
+									±{productEval.uncertainty.pricePercent.toFixed(2)}%
+								</div>
+								<div class="mt-0.5 text-[10px] text-muted-foreground">
+									{productEval.uncertainty.priceSource}
+								</div>
+							</div>
+							<div class="rounded-lg border bg-muted/30 p-3">
+								<div class="text-[11px] text-muted-foreground">Biên sai số sản lượng Δxᵢ</div>
+								<div class="mt-0.5 font-mono text-base font-bold">
+									±{productEval.uncertainty.quantityPercent.toFixed(2)}%
+								</div>
+								<div class="mt-0.5 text-[10px] text-muted-foreground">
+									{productEval.uncertainty.quantitySource}
+								</div>
+							</div>
+							<div class="rounded-lg border bg-muted/30 p-3">
+								<div class="text-[11px] text-muted-foreground">Biên sai số giá vốn Δcᵢ</div>
+								<div class="mt-0.5 font-mono text-base font-bold">
+									±{productEval.uncertainty.unitCostPercent.toFixed(2)}%
+								</div>
+								<div class="mt-0.5 text-[10px] text-muted-foreground">
+									{productEval.uncertainty.unitCostSource}
+								</div>
+							</div>
+						</div>
+
+						<div class="grid gap-3 sm:grid-cols-2">
+							<div class="rounded-md border p-3">
+								<div class="text-[11px] text-muted-foreground">Sai số đóng góp ròng (Worst-case)</div>
+								<div class="mt-0.5 font-mono text-sm font-semibold">
+									±{formatVND(productEval.uncertainty.contributionError.maxAbsoluteError)}
+								</div>
+							</div>
+							<div class="rounded-md border p-3">
+								<div class="text-[11px] text-muted-foreground">Sai số đóng góp ròng (RSS)</div>
+								<div class="mt-0.5 font-mono text-sm font-semibold">
+									±{formatVND(productEval.uncertainty.contributionError.rssAbsoluteError)}
+								</div>
+							</div>
+						</div>
+					</CardContent>
+				</Card>
 			</TabsContent>
 		</Tabs>
 	</div>

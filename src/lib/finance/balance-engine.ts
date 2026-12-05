@@ -13,6 +13,10 @@ import {
 	type VolumeSnapshot
 } from './cost-model';
 import { buildDemandModel, type DemandModelEvaluation } from './demand-model';
+import {
+	aggregatePortfolioUncertainty,
+	estimateProductUncertainty
+} from './uncertainty-model';
 import type {
 	BreakEvenChartPoint,
 	BreakEvenPriceAnalysis,
@@ -82,7 +86,7 @@ function solvePortfolioBreakEven(
 			safetyMarginPercent: null,
 			quantityGap: null,
 			comparison: null,
-			note: 'Chưa có sản phẩm nào đang kinh doanh (hoặc sản lượng dự kiến = 0). Hãy thêm sản phẩm hoặc chọn dữ liệu mẫu.'
+			note: 'Chưa có sản phẩm nào đang kinh doanh (hoặc sản lượng dự kiến = 0). Hãy thêm sản phẩm hoặc nạp dữ liệu mẫu.'
 		};
 	}
 
@@ -107,7 +111,11 @@ function solvePortfolioBreakEven(
 		};
 	}
 
-	const baseMax = Math.max(50, totalNominalQty * 3, input.adjustments.batchQuantity * 2);
+	const sumBatchQ = input.products.reduce(
+		(s, p) => s + (p.active && p.adjustments?.enabled ? p.adjustments.batchQuantity : 0),
+		0
+	);
+	const baseMax = Math.max(50, totalNominalQty * 3, sumBatchQ * 2);
 	let upper = baseMax;
 	let brackets = findSignChangeBrackets(profitByTotalX, 0, upper, 200);
 
@@ -419,8 +427,8 @@ function buildQuantityChartSeries(
 }
 
 /**
- * Động cơ phân tích tài chính tổng hợp cho nhiều sản phẩm (kèm tồn kho & các lượt nhập hàng)
- * và sổ quỹ nhiều khoản chi phí (A–D).
+ * Động cơ phân tích tài chính tổng hợp cho nhiều sản phẩm
+ * (mỗi SP có T_i, Q_i, S_i riêng và biên độ sai số đầu vào tự động tính toán).
  */
 export function analyzeFinancialBalance(input: FinancialScenarioInput): FinancialAnalysisResult {
 	const isEmptyDemo = input.products.length === 0 && input.costItems.length === 0;
@@ -485,16 +493,11 @@ export function analyzeFinancialBalance(input: FinancialScenarioInput): Financia
 		selectedEntry
 	);
 
-	const effectiveBatchQ = input.adjustments.enabled
-		? Math.max(1, input.adjustments.batchQuantity)
-		: Math.max(1, totalNominalQty);
-
 	const productResults: ProductEvaluation[] = mix.map((m) => {
 		const qty = m.nominalQty;
 		const price = Math.max(0, m.product.price);
-		const pricingVol = input.adjustments.enabled
-			? Math.max(effectiveBatchQ * m.share, qty)
-			: qty;
+		const adj = m.product.adjustments;
+		const pricingVol = adj?.enabled ? Math.max(adj.batchQuantity, qty) : qty;
 		const effectiveUnitCost = evaluateProductUnitCost(m.product, pricingVol);
 		const inventory = forecastProductInventory(m.product, m.product.active ? qty : 0);
 		const prodRev = m.product.active ? qty * price : 0;
@@ -502,9 +505,19 @@ export function analyzeFinancialBalance(input: FinancialScenarioInput): Financia
 		const productScopedCosts = costs.evaluatedItems
 			.filter((c) => c.productId === m.product.id)
 			.reduce((sum, c) => sum + c.computedCost, 0);
-		const directExpenses = (m.product.active ? inventory.totalBatchShippingFee : 0) + productScopedCosts;
+		const directExpenses =
+			(m.product.active ? inventory.totalBatchShippingFee : 0) + productScopedCosts;
 		const grossProfit = prodRev - prodCogs;
 		const netContribution = grossProfit - directExpenses;
+
+		// Tự động ước lượng biên độ sai số riêng cho từng sản phẩm
+		const uncertainty = estimateProductUncertainty(
+			m.product,
+			m.product.active ? qty : 0,
+			effectiveUnitCost,
+			directExpenses,
+			m.demand.fit
+		);
 
 		return {
 			id: m.product.id,
@@ -527,12 +540,12 @@ export function analyzeFinancialBalance(input: FinancialScenarioInput): Financia
 					? quantityBreakEven.breakEvenQuantity * m.share
 					: null,
 			inventory,
+			uncertainty,
 			demandFit: m.demand.fit,
 			demandFitError: m.demand.error
 		};
 	});
 
-	// Tổng hợp dự báo tồn kho & nhập hàng toàn cửa hàng
 	const inventorySummary: PortfolioInventorySummary = productResults.reduce<PortfolioInventorySummary>(
 		(acc, p) => {
 			if (!p.active) return acc;
@@ -570,31 +583,44 @@ export function analyzeFinancialBalance(input: FinancialScenarioInput): Financia
 	const selectedProductResult =
 		productResults.find((p) => p.id === selectedEntry?.product.id) ?? null;
 
+	// Tổng hợp biên độ sai số tự động toàn cửa hàng từ các sản phẩm & sổ quỹ
+	const autoUncertainty = aggregatePortfolioUncertainty(
+		productResults
+			.filter((p) => p.active)
+			.map((p) => ({
+				revenue: p.revenue,
+				cogs: p.cogs,
+				uncertainty: p.uncertainty
+			})),
+		input.costItems
+	);
+
+	// Truyền lan sai số toàn cửa hàng sử dụng biên độ tự tính của từng sản phẩm
 	const errorPropagation = propagateError(
 		[
 			{
 				name: 'priceMul',
-				label: 'Mặt bằng giá bán (p)',
+				label: `Mặt bằng giá bán (±${autoUncertainty.weightedPricePercent.toFixed(1)}% tự tính)`,
 				value: 1,
-				delta: Math.max(0, input.uncertainty.pricePercent) / 100
+				delta: autoUncertainty.weightedPricePercent / 100
 			},
 			{
 				name: 'qtyMul',
-				label: 'Tổng sản lượng tiêu thụ (X)',
+				label: `Tổng sản lượng tiêu thụ (±${autoUncertainty.weightedQuantityPercent.toFixed(1)}% tự tính)`,
 				value: 1,
-				delta: Math.max(0, input.uncertainty.quantityPercent) / 100
+				delta: autoUncertainty.weightedQuantityPercent / 100
 			},
 			{
 				name: 'cogsMul',
-				label: 'Giá nhập hàng (Nhóm A)',
+				label: `Giá vốn nhập hàng (±${autoUncertainty.weightedUnitCostPercent.toFixed(1)}% từ CV phiếu nhập)`,
 				value: 1,
-				delta: Math.max(0, input.uncertainty.purchaseCostPercent) / 100
+				delta: autoUncertainty.weightedUnitCostPercent / 100
 			},
 			{
 				name: 'fixedMul',
-				label: 'Chi phí vận hành cố định (Sổ quỹ)',
+				label: `Chi phí vận hành cố định (±${autoUncertainty.operatingCostPercent.toFixed(1)}% tự tính)`,
 				value: 1,
-				delta: Math.max(0, input.uncertainty.fixedCostPercent) / 100
+				delta: autoUncertainty.operatingCostPercent / 100
 			}
 		],
 		(vals) => {
@@ -652,6 +678,7 @@ export function analyzeFinancialBalance(input: FinancialScenarioInput): Financia
 		demandFitError: selectedProductResult?.demandFitError ?? null,
 		quantityBreakEven,
 		priceBreakEven,
+		autoUncertainty,
 		errorPropagation,
 		sensitivity,
 		quantitySeries,

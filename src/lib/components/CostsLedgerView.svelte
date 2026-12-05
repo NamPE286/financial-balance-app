@@ -21,7 +21,7 @@
 		type CostGroupCode,
 		type FinancialScenarioInput
 	} from '#lib/finance';
-	import { Plus, Search, Trash2, X } from '@lucide/svelte';
+	import { ChevronLeft, ChevronRight, Plus, Search, Trash2, X } from '@lucide/svelte';
 
 	interface Props {
 		scenario: FinancialScenarioInput;
@@ -33,6 +33,8 @@
 	let basisFilter: 'ALL' | CostBasisType = $state('ALL');
 	let searchQuery = $state('');
 	let showCreateForm = $state(false);
+	const PAGE_SIZE = 15;
+	let currentPage = $state(1);
 
 	// Biểu mẫu tạo phiếu chi mới
 	let draftName = $state('');
@@ -65,6 +67,12 @@
 			}
 			return true;
 		})
+	);
+
+	let totalPages = $derived(Math.max(1, Math.ceil(filteredCostItems.length / PAGE_SIZE)));
+	let safePage = $derived(Math.min(currentPage, totalPages));
+	let pagedCostItems = $derived(
+		filteredCostItems.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
 	);
 
 	const groupBadgeColor: Record<CostGroupCode, string> = {
@@ -309,7 +317,7 @@
 				</TableRow>
 			</TableHeader>
 			<TableBody>
-				{#each filteredCostItems as item (item.id)}
+				{#each pagedCostItems as item (item.id)}
 					<TableRow class={!item.active ? 'opacity-50' : ''}>
 						<TableCell class="px-3">
 							<Switch
@@ -424,4 +432,40 @@
 			</TableBody>
 		</Table>
 	</div>
+
+	{#if totalPages > 1}
+		<div class="flex flex-wrap items-center justify-between gap-2 border-t px-5 py-3 text-xs text-muted-foreground">
+			<span>
+				Hiển thị {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(
+					safePage * PAGE_SIZE,
+					filteredCostItems.length
+				)} / {filteredCostItems.length} phiếu chi
+			</span>
+			<div class="flex items-center gap-1.5">
+				<Button
+					type="button"
+					size="xs"
+					variant="outline"
+					disabled={safePage <= 1}
+					onclick={() => (currentPage = Math.max(1, safePage - 1))}
+				>
+					<ChevronLeft class="size-3.5" aria-hidden="true" />
+					Trước
+				</Button>
+				<span class="px-2 font-mono text-xs text-foreground">
+					Trang {safePage} / {totalPages}
+				</span>
+				<Button
+					type="button"
+					size="xs"
+					variant="outline"
+					disabled={safePage >= totalPages}
+					onclick={() => (currentPage = Math.min(totalPages, safePage + 1))}
+				>
+					Sau
+					<ChevronRight class="size-3.5" aria-hidden="true" />
+				</Button>
+			</div>
+		</div>
+	{/if}
 </Card>

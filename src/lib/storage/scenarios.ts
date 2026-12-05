@@ -1,11 +1,11 @@
 /**
  * Lưu trữ kịch bản hoàn toàn ở local (localStorage + xuất/nhập JSON).
- * Schema v3: hỗ trợ đa sản phẩm (kèm tồn kho & các lượt nhập hàng) + sổ quỹ chi phí.
+ * Schema v4: hỗ trợ T/Q/S theo từng sản phẩm và tự động tính biên độ sai số.
  */
 
-import { clonePlain, type FinancialScenarioInput } from '#lib/finance';
+import { clonePlain, defaultProductAdjustments, type FinancialScenarioInput } from '#lib/finance';
 
-const STORAGE_KEY = 'financial-balance-scenarios:v3';
+const STORAGE_KEY = 'financial-balance-scenarios:v4';
 
 function normalizeScenario(data: unknown): FinancialScenarioInput | null {
 	if (!data || typeof data !== 'object') return null;
@@ -17,7 +17,10 @@ function normalizeScenario(data: unknown): FinancialScenarioInput | null {
 	cloned.products = cloned.products.map((p) => ({
 		...p,
 		stockQuantity: typeof p.stockQuantity === 'number' ? p.stockQuantity : 0,
-		importBatches: Array.isArray(p.importBatches) ? p.importBatches : []
+		importBatches: Array.isArray(p.importBatches) ? p.importBatches : [],
+		adjustments: p.adjustments
+			? defaultProductAdjustments(p.adjustments)
+			: defaultProductAdjustments()
 	}));
 	return cloned;
 }
@@ -64,9 +67,7 @@ export function exportScenarioAsJson(scenario: FinancialScenarioInput): string {
 export function parseScenarioFromJson(raw: string): FinancialScenarioInput {
 	const parsed = normalizeScenario(JSON.parse(raw));
 	if (!parsed) {
-		throw new Error(
-			'File JSON không đúng định dạng kịch bản đa sản phẩm, tồn kho & sổ quỹ chi phí.'
-		);
+		throw new Error('File JSON không đúng định dạng kịch bản cân bằng tài chính.');
 	}
 	return parsed;
 }

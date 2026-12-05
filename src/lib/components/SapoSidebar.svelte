@@ -41,8 +41,8 @@
 		onCloseMobile
 	}: Props = $props();
 
-	const operationItems = APP_SECTIONS.filter((s) => s.group === 'operations');
-	const reportItems = APP_SECTIONS.filter((s) => s.group === 'reports');
+	const operationItems = APP_SECTIONS.filter((s) => s.group === 'operations' && s.showInSidebar);
+	const reportItems = APP_SECTIONS.filter((s) => s.group === 'reports' && s.showInSidebar);
 
 	function pickSection(section: AppSection) {
 		onSelectSection(section);
@@ -114,7 +114,9 @@
 			</div>
 			<ul class="space-y-0.5">
 				{#each operationItems as item (item.id)}
-					{@const isActive = activeSection === item.id}
+					{@const isActive =
+						activeSection === item.id ||
+						(item.id === 'products' && activeSection === 'product-detail')}
 					<li>
 						<button
 							type="button"

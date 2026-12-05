@@ -16,7 +16,6 @@
 	import BreakEvenChart from './BreakEvenChart.svelte';
 	import CostBreakdownChart from './CostBreakdownChart.svelte';
 	import SummaryCards from './SummaryCards.svelte';
-	import WhatIfSimulator from './WhatIfSimulator.svelte';
 	import {
 		COST_BASIS_LABELS,
 		formatCompactVND,
@@ -147,10 +146,7 @@
 			</CardContent>
 		</Card>
 
-		<!-- 3. Thanh trượt Giả lập What-if -->
-		<WhatIfSimulator bind:scenario {analysis} />
-
-		<!-- 4. Các phân hệ Báo cáo chi tiết -->
+		<!-- 3. Các phân hệ Báo cáo chi tiết -->
 		<Tabs value="balance" class="w-full">
 			<TabsList class="flex h-auto w-full flex-wrap justify-start gap-1 rounded-lg border bg-card p-1">
 				<TabsTrigger value="balance" class="text-xs">1. Cán cân & Hiệu quả SP</TabsTrigger>
