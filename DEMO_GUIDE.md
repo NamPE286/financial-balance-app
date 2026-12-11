@@ -9,11 +9,11 @@ Tài liệu này hướng dẫn từng bước trình bày demo ứng dụng **F
 | # | Kiến thức Phương pháp tính | Module TypeScript cài đặt | Nơi trình diễn trực tiếp trên giao diện |
 |---|---|---|---|
 | 1 | **Khử Gauss chọn phần tử trụ cột** ($Ax = b$) | `src/lib/math/linear-algebra.ts` | Lõi giải hệ phương trình chuẩn (Normal Equations) cho Bình phương tối thiểu và hệ 3 đường chéo của Natural Cubic Spline. |
-| 2 | **Bình phương tối thiểu (Least Squares)** | `src/lib/math/regression.ts` | (a) **Thông tin SP → Tab 4 (Phân tích)**: Khớp hàm cầu $D(p)$ (Lũy thừa / Tuyến tính / Hàm mũ) kèm $R^2$, RMSE; (b) Hồi quy tuyến tính chuỗi 12–15 phiếu nhập kho để **dự báo đơn giá nhập lô kế tiếp**. |
-| 3 | **Nội suy (Cubic Spline, Newton, Tuyến tính)** | `src/lib/math/interpolation.ts` | **Thông tin SP → Tab 4 (Phân tích)**: Bật mục *Nội suy bảng giá chiết khấu nhập sỉ* và đổi qua lại giữa Cubic Spline / Tuyến tính / Newton. |
-| 4 | **Giải phương trình phi tuyến $f(x) = 0$** (Chia đôi · Dây cung · Newton–Raphson) | `src/lib/math/root-finding.ts` | (a) **Báo cáo tài chính → Tab 4 (Chi tiết Phương pháp tính)**: So sánh tốc độ hội tụ & xem bảng từng bước lặp cho điểm hòa vốn $P(X) = 0$; (b) **Thông tin SP → Tab 4**: Giải nghiệm ngưỡng giá hòa vốn $P(p) = 0$. |
-| 5 | **Đạo hàm số & Tìm cực trị (Golden Section Search)** | `src/lib/math/calculus.ts` | (a) **Báo cáo tài chính**: Tính lợi nhuận biên $dP/dx$, chi phí biên $dC/dx$ và độ nhạy ±10%; (b) **Thông tin SP → Tab 4**: Tìm mức giá bán tối ưu $p^*$ cực đại hóa lợi nhuận $P(p)$. |
-| 6 | **Lý thuyết sai số & Sai số truyền lan** | `src/lib/math/error-analysis.ts` & `src/lib/finance/uncertainty-model.ts` | **Thông tin SP → Tab 4** và **Báo cáo tài chính → Tab 4**: Tự động tính biên độ sai số ($\Delta p_i\%, \Delta x_i\%, \Delta c_i\%$) từ CV phiếu nhập & RMSE hàm cầu, rồi truyền lan ra vùng lợi nhuận $P \pm \Delta P$ (Worst-case & RSS). |
+| 2 | **Bình phương tối thiểu (Least Squares)** | `src/lib/math/regression.ts` | **Báo cáo tài chính → Tab 5 (Phân tích sản phẩm)**: Hồi quy tuyến tính chuỗi 12–15 phiếu nhập kho để **dự báo đơn giá nhập lô kế tiếp** (bài toán ngoại suy — việc spline không làm được). |
+| 3 | **Nội suy Natural Cubic Spline (khóa bật)** | `src/lib/math/interpolation.ts`, `src/lib/finance/demand-model.ts` | Nhập mốc ở **Thông tin SP → Tab 4 (Mốc nội suy)**; xem đồ thị $D(p)$, $c(Q)$, hệ số đoạn & sai số bỏ-1-mốc (LOO) ở **Báo cáo tài chính → Tab 5**. Không có công tắc / chọn phương pháp: từ ≥ 2 mốc là luôn dùng spline. |
+| 4 | **Giải phương trình phi tuyến $f(x) = 0$** (Chia đôi · Dây cung · Newton–Raphson) | `src/lib/math/root-finding.ts` | (a) **Báo cáo tài chính → Tab 4 (Chi tiết Phương pháp tính)**: So sánh tốc độ hội tụ & xem bảng từng bước lặp cho điểm hòa vốn $P(X) = 0$; (b) **Báo cáo → Tab 5**: Giải nghiệm ngưỡng giá hòa vốn $P(p) = 0$ trong miền mốc spline. |
+| 5 | **Đạo hàm số & Tìm cực trị (Golden Section Search)** | `src/lib/math/calculus.ts` | (a) **Báo cáo tài chính**: Tính lợi nhuận biên $dP/dx$, chi phí biên $dC/dx$ và độ nhạy ±10%; (b) **Báo cáo → Tab 5**: Tìm mức giá bán tối ưu $p^*$ cực đại hóa lợi nhuận $P(p)$ trên spline $D(p)$. |
+| 6 | **Lý thuyết sai số & Sai số truyền lan** | `src/lib/math/error-analysis.ts` & `src/lib/finance/uncertainty-model.ts` | **Báo cáo tài chính → Tab 4 & Tab 5**: Tự động tính biên độ sai số ($\Delta p_i\%, \Delta x_i\%, \Delta c_i\%$) từ CV phiếu nhập & sai số LOO của spline $D(p)$, rồi truyền lan ra vùng lợi nhuận $P \pm \Delta P$ (Worst-case & RSS). |
 
 ---
 
@@ -34,16 +34,16 @@ Tài liệu này hướng dẫn từng bước trình bày demo ứng dụng **F
 
 ### Bước 3: Mở Trang Thông tin sản phẩm & Trình diễn Phương pháp tính cấp sản phẩm (~2 phút)
 1. Từ **Danh sách sản phẩm**, bấm vào tên **`Áo sơ mi Oxford nam cao cấp` (`SM-001`)** để mở trang **Thông tin chi tiết sản phẩm**.
-2. Lướt nhanh 3 tab nghiệp vụ:
-   - **Tab 1 — Thông tin & Số liệu**: Xem doanh thu $R_i$, giá vốn COGS, chi phí riêng, đóng góp ròng và hòa vốn phân bổ $x_i^*$.
-   - **Tab 2 — Kho & Nhập kho**: Xem 14 lượt nhập hàng (`PN001`–`PN014`), tồn đầu + tổng nhập, dự báo tồn cuối kỳ, ngày đủ hàng và giá vốn bình quân gia quyền.
-   - **Tab 3 — Chi phí sản phẩm**: Xem các phiếu chi gắn riêng (8 đợt Facebook Ads riêng cho áo sơ mi Oxford, đồng bộ 2 chiều với Sổ quỹ).
-3. Chuyển sang **Tab 4 — Phân tích (Phương pháp tính)** — **điểm nhấn thuyết trình**:
-   - **Mục 1 (Bình phương tối thiểu trên chuỗi phiếu nhập)**: Chỉ ra hệ thống hồi quy 14 lượt nhập để dự báo đơn giá nhập lô kế tiếp (xu hướng tăng `+900 ₫/lượt`).
-   - **Mục 2 (Bình phương tối thiểu khớp hàm cầu $D(p)$)**: Đổi thử giữa *Lũy thừa* / *Tuyến tính* / *Hàm mũ*, chỉ vào phương trình $D(p)$ và $R^2 > 99\%$, RMSE.
-   - **Mục 3 (Nội suy chiết khấu nhập sỉ)**: Bật công tắc nội suy và thử chuyển giữa *Cubic Spline* / *Tuyến tính* / *Newton* để thấy đơn giá vốn cập nhật mượt theo bậc số lượng.
-   - **Mục 4 (Golden Section Search + Giải PT phi tuyến $P(p) = 0$)**: Chỉ vào biểu đồ $P(p)$ & $D(p)$, khoảng giá hòa vốn $[p_{\min}, p_{\max}]$, bảng so sánh tốc độ hội tụ (Chia đôi vs Dây cung vs Newton–Raphson) và bấm nút **Áp dụng $p^*$** để thấy lợi nhuận tăng ngay lên cực đại.
-   - **Mục 5 (Biên độ sai số tự tính)**: Giải thích hệ thống tự suy ra $\Delta p_i\%, \Delta x_i\%, \Delta c_i\%$ từ CV của 14 lượt nhập và RMSE hàm cầu, không cần nhập tay.
+2. Trang này **thuần nhập liệu** (không biểu đồ, không số liệu tính toán) — lướt 4 tab:
+   - **Tab 1 — Thông tin cơ bản**: SKU, giá bán, giá vốn chuẩn; ô sản lượng bị khóa khi đã có ≥ 2 mốc bán (sản lượng do spline $D(p)$ quyết định).
+   - **Tab 2 — Kho & Nhập kho**: Tồn đầu kỳ và 14 lượt nhập hàng (`PN001`–`PN014`).
+   - **Tab 3 — Chi phí sản phẩm**: Các phiếu chi gắn riêng (đồng bộ 2 chiều với Sổ quỹ).
+   - **Tab 4 — Mốc nội suy**: Bảng mốc bán $(p, x)$ và mốc giá vốn theo lô $(Q, c)$. Sửa một mốc để thấy kết quả đổi ở trang Báo cáo.
+3. Mở **Báo cáo tài chính → Tab 5 — Phân tích sản phẩm (Spline)** — **điểm nhấn thuyết trình**:
+   - **Mục 1 (Bình phương tối thiểu trên chuỗi phiếu nhập)**: Dự báo đơn giá nhập lô kế tiếp (xu hướng `+841 ₫/lượt`).
+   - **Mục 2–3 (Spline $D(p)$ và $c(Q)$, luôn bật)**: Đồ thị đi qua đúng mốc, miền nội suy, sai số LOO ($D(p)$ 2,14%, $c(Q)$ 0,70%).
+   - **Mục 4 (Golden Section + $P(p) = 0$)**: Biểu đồ $P(p)$ & $D(p)$ trong miền mốc $[270.000; 480.000]$, $p^* = 427.745$ ₫, bấm **Áp dụng $p^*$**.
+   - **Mục 5 (Biên độ sai số tự tính)**: $\Delta x_i\%$ lấy từ sai số LOO của spline (spline đi qua mốc nên RMSE = 0, không dùng được).
 
 ### Bước 4: Mở Trang Báo cáo tài chính & Kiểm chứng Phương pháp tính toàn cửa hàng (~2 phút)
 1. Bấm **Báo cáo tài chính** trên Fixed Sidebar (cuộn trang để thấy Sidebar cố định mượt mà).
@@ -69,4 +69,4 @@ Tài liệu này hướng dẫn từng bước trình bày demo ứng dụng **F
 - **Hỏi**: *Tại sao giữ cả 3 thuật toán Chia đôi, Dây cung và Newton–Raphson?*
   - **Trả lời**: Chia đôi đảm bảo hội tụ toàn cục khi đã có khoảng đổi dấu $[a, b]$ (fallback an toàn khi hàm chi phí gãy khúc/phi tuyến mạnh); Newton–Raphson (kết hợp đạo hàm số sai phân trung tâm) và Dây cung hội tụ siêu tuyến tính / bậc 2 chỉ sau 2–3 bước lặp. Chạy song song cho phép kiểm chứng chéo nghiệm và trình bày trực quan tốc độ hội tụ.
 - **Hỏi**: *Biên độ sai số đầu vào lấy từ đâu để tránh cảm tính?*
-  - **Trả lời**: Tự động ước lượng từ dữ liệu thực của từng sản phẩm: hệ số biến thiên ($CV = \sigma/\mu$) của đơn giá qua các phiếu nhập kho cho $\Delta c_i\%$, sai số khớp chuẩn hóa $\text{RMSE}/x_i$ của hồi quy hàm cầu $D_i(p_i)$ cho $\Delta x_i\%$, và độ phân tán dải giá khảo sát cho $\Delta p_i\%$.
+  - **Trả lời**: Tự động ước lượng từ dữ liệu thực của từng sản phẩm: hệ số biến thiên ($CV = \sigma/\mu$) của đơn giá qua các phiếu nhập kho cho $\Delta c_i\%$, sai số kiểm chứng chéo bỏ-1-mốc (LOO) của spline $D_i(p_i)$ cho $\Delta x_i\%$, và độ phân tán dải giá khảo sát cho $\Delta p_i\%$.

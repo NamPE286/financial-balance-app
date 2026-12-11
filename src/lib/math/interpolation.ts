@@ -7,7 +7,13 @@
  */
 
 import { solveLinearSystem } from './linear-algebra';
-import type { InterpolationMethod, InterpolationResult, Point2D } from './types';
+import type {
+	InterpolationMethod,
+	InterpolationResult,
+	LeaveOneOutResult,
+	Point2D,
+	SplineSegment
+} from './types';
 
 function sanitizeSortedPoints(points: Point2D[]): Point2D[] {
 	const sorted = [...points]
@@ -97,7 +103,12 @@ export function buildCubicSplineInterpolation(points: Point2D[]): InterpolationR
 	const pts = sanitizeSortedPoints(points);
 	const n = pts.length;
 	if (n < 3) {
-		return buildPiecewiseLinearInterpolation(pts);
+		const linear = buildPiecewiseLinearInterpolation(pts);
+		if (n === 2) {
+			const slope = (pts[1].y - pts[0].y) / (pts[1].x - pts[0].x);
+			linear.segments = [{ x0: pts[0].x, x1: pts[1].x, a: pts[0].y, b: slope, c: 0, d: 0 }];
+		}
+		return linear;
 	}
 
 	const h: number[] = [];
@@ -134,19 +145,49 @@ export function buildCubicSplineInterpolation(points: Point2D[]): InterpolationR
 		if (x <= pts[0].x) return pts[0].y;
 		if (x >= pts[n - 1].x) return pts[n - 1].y;
 
-		let seg = n - 2;
+		// Chọn đoạn [x_k, x_{k+1}) chứa x (tại mốc trong x = x_k → đoạn k, trả đúng a_k = y_k)
+		let seg = 0;
 		for (let i = 0; i < n - 1; i++) {
-			if (x >= pts[i].x && x <= pts[i + 1].x) {
-				seg = i;
-				break;
-			}
+			if (x >= pts[i].x) seg = i;
 		}
 
 		const dx = x - pts[seg].x;
 		return a[seg] + b[seg] * dx + c[seg] * dx * dx + d[seg] * dx * dx * dx;
 	};
 
-	return { method: 'cubic-spline', points: pts, evaluate };
+	const segments: SplineSegment[] = b.map((_, i) => ({
+		x0: pts[i].x,
+		x1: pts[i + 1].x,
+		a: a[i],
+		b: b[i],
+		c: c[i],
+		d: d[i]
+	}));
+
+	return { method: 'cubic-spline', points: pts, evaluate, segments };
+}
+
+/**
+ * Kiểm chứng chéo bỏ-1-mốc (Leave-One-Out) cho Natural Cubic Spline:
+ * lần lượt bỏ từng mốc TRONG (không bỏ 2 mốc biên vì spline không ngoại suy),
+ * dựng lại spline từ các mốc còn lại và đo sai số tương đối tại mốc bị bỏ.
+ * Spline luôn đi qua mọi mốc nên sai số tại mốc = 0 — LOO là cách đo độ tin cậy giữa các mốc.
+ */
+export function splineLeaveOneOut(points: Point2D[]): LeaveOneOutResult | null {
+	const pts = sanitizeSortedPoints(points);
+	if (pts.length < 3) return null;
+	const errors: number[] = [];
+	for (let i = 1; i < pts.length - 1; i++) {
+		const rest = pts.filter((_, k) => k !== i);
+		const predicted = buildCubicSplineInterpolation(rest).evaluate(pts[i].x);
+		const denom = Math.max(1e-9, Math.abs(pts[i].y));
+		errors.push((Math.abs(predicted - pts[i].y) / denom) * 100);
+	}
+	return {
+		tested: errors.length,
+		meanPercent: errors.reduce((s, e) => s + e, 0) / errors.length,
+		maxPercent: Math.max(...errors)
+	};
 }
 
 export function buildInterpolation(

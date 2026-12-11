@@ -176,38 +176,40 @@
 		</CardContent>
 	</Card>
 
-	<!-- 2. BÌNH PHƯƠNG TỐI THIỂU & SAI SỐ TRUYỀN LAN -->
+	<!-- 2. NỘI SUY SPLINE (LUÔN BẬT) & SAI SỐ TRUYỀN LAN -->
 	<div class="grid gap-4 lg:grid-cols-2">
 		<Card>
 			<CardHeader class="pb-3">
-				<CardTitle class="text-sm">2. Bình phương tối thiểu (Least Squares)</CardTitle>
+				<CardTitle class="text-sm">2. Nội suy Natural Cubic Spline (luôn bật)</CardTitle>
 				<CardDescription class="text-xs">
-					Ước lượng hàm cầu x = D(p) bằng giải hệ phương trình chuẩn (Khử Gauss)
+					Hàm sản lượng x = D(p) dựng từ mốc bán hàng; hệ 3 đường chéo giải bằng Khử Gauss
 				</CardDescription>
 			</CardHeader>
 			<CardContent class="space-y-3 text-xs">
-				{#if analysis.demandFit}
+				{#if analysis.demandSpline}
+					{@const sp = analysis.demandSpline}
 					<div class="rounded-lg border bg-muted/40 p-3 font-mono text-xs">
-						{analysis.demandFit.equationLabel}
+						{sp.label}: {sp.knotCount} mốc, {sp.segments.length} đoạn
+						{sp.method === 'cubic-spline' ? 'bậc 3' : 'tuyến tính'} · miền [{formatVND(sp.domain[0])}, {formatVND(
+							sp.domain[1]
+						)}]
 					</div>
 					<div class="grid grid-cols-2 gap-2">
 						<div class="rounded-md border p-2.5">
-							<div class="text-[11px] text-muted-foreground">Hệ số xác định R²</div>
-							<div class="mt-0.5 font-mono text-sm font-semibold">
-								{analysis.demandFit.rSquared.toFixed(4)}
-							</div>
+							<div class="text-[11px] text-muted-foreground">Sai số tại mốc</div>
+							<div class="mt-0.5 font-mono text-sm font-semibold">0 (đi qua đúng mốc)</div>
 						</div>
 						<div class="rounded-md border p-2.5">
-							<div class="text-[11px] text-muted-foreground">Sai số RMSE</div>
+							<div class="text-[11px] text-muted-foreground">Sai số bỏ-1-mốc (LOO) TB</div>
 							<div class="mt-0.5 font-mono text-sm font-semibold">
-								{formatQuantity(analysis.demandFit.rmse)} sp
+								{sp.leaveOneOut ? `${sp.leaveOneOut.meanPercent.toFixed(2)}%` : '— (cần ≥ 3 mốc)'}
 							</div>
 						</div>
 					</div>
 					{#if analysis.priceBreakEven.optimalPrice !== null}
 						<div class="rounded-md border p-2.5">
 							<div class="text-[11px] text-muted-foreground">
-								Tối ưu hóa Golden Section Search (cực đại hóa P(p))
+								Tối ưu hóa Golden Section Search (cực đại hóa P(p) trong miền mốc)
 							</div>
 							<div class="mt-1 font-mono text-xs">
 								p* = {formatVND(analysis.priceBreakEven.optimalPrice)} → D(p*) = {formatQuantity(
@@ -218,8 +220,8 @@
 					{/if}
 				{:else}
 					<p class="text-muted-foreground">
-						Đang chạy ở chế độ sản lượng cố định. Bật công tắc "Ước lượng hàm cầu x = D(p)" ở cột
-						nhập liệu để xem phương trình hồi quy và tối ưu giá.
+						Sản phẩm đang chọn chưa có đủ 2 mốc bán hàng (giá, sản lượng). Nhập mốc ở trang Thông tin
+						sản phẩm → tab Phân tích để dựng hàm D(p) bằng spline.
 					</p>
 				{/if}
 			</CardContent>
@@ -229,7 +231,7 @@
 			<CardHeader class="pb-3">
 				<CardTitle class="text-sm">3. Lý thuyết sai số & Sai số truyền lan (Tự động tính)</CardTitle>
 				<CardDescription class="text-xs">
-					Biên độ sai số đầu vào tự suy ra từ CV phiếu nhập, RMSE hàm cầu D(p) và phân tán sổ quỹ
+					Biên độ sai số đầu vào tự suy ra từ CV phiếu nhập, sai số LOO của spline D(p) và phân tán sổ quỹ
 				</CardDescription>
 			</CardHeader>
 			<CardContent class="space-y-3">
@@ -288,7 +290,7 @@
 			<CardHeader class="pb-3">
 				<CardTitle class="text-sm">4. Biên độ sai số tự động tính toán theo từng sản phẩm</CardTitle>
 				<CardDescription class="text-xs">
-					Hệ thống tự tính Δpᵢ%, Δxᵢ%, Δcᵢ% từ chuỗi phiếu nhập thực tế và sai số khớp RMSE của từng mặt hàng
+					Hệ thống tự tính Δpᵢ%, Δxᵢ%, Δcᵢ% từ chuỗi phiếu nhập thực tế và sai số LOO của spline D(p) từng mặt hàng
 				</CardDescription>
 			</CardHeader>
 			<CardContent>

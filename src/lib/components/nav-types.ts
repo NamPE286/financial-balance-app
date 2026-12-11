@@ -37,7 +37,7 @@ export const APP_SECTIONS: SectionMeta[] = [
 		id: 'product-detail',
 		label: 'Thông tin sản phẩm',
 		title: 'Thông tin chi tiết sản phẩm',
-		subtitle: 'Xem số liệu sản phẩm, quản lý kho & nhập kho, chi phí riêng và phân tích Phương pháp tính',
+		subtitle: 'Nhập thông tin sản phẩm, tồn kho & phiếu nhập, chi phí riêng và các mốc nội suy Spline',
 		group: 'operations',
 		showInSidebar: false
 	},

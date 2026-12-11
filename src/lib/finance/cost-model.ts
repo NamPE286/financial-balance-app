@@ -1,4 +1,5 @@
-import { buildInterpolation, fitLinearLeastSquares } from '#lib/math';
+import { fitLinearLeastSquares } from '#lib/math';
+import { buildProductSpline } from './demand-model';
 import type {
 	CostBasisType,
 	CostBreakdown,
@@ -120,14 +121,27 @@ export function forecastProductInventory(
 	};
 }
 
+/**
+ * Hàm giá vốn c(Q) nội suy Spline từ các mốc giá vốn theo quy mô lô (luôn bật khi có ≥ 2 mốc).
+ */
+export function buildUnitCostSpline(product: ProductItem) {
+	return buildProductSpline(product.wholesaleTiers, 'c(Q)');
+}
+
+/**
+ * Giá vốn đơn vị dùng để tính COGS:
+ * 1. Spline c(Q) từ mốc giá vốn theo quy mô lô (nếu có ≥ 2 mốc)
+ * 2. Giá vốn bình quân gia quyền từ tồn đầu + phiếu nhập
+ * 3. Giá vốn chuẩn nhập tay
+ */
 export function evaluateProductUnitCost(
 	product: ProductItem,
 	referenceVolume: number
 ): number {
-	if (product.useTieredWholesale && product.wholesaleTiers.length >= 2) {
-		const interpolator = buildInterpolation(product.wholesaleTiers, product.interpolationMethod);
-		const interpolated = interpolator.evaluate(Math.max(0, referenceVolume));
-		return Math.max(0, Number.isFinite(interpolated) ? interpolated : product.unitCost);
+	const costFn = buildUnitCostSpline(product);
+	if (costFn) {
+		const interpolated = costFn.evaluate(Math.max(0, referenceVolume));
+		return interpolated > 0 ? interpolated : Math.max(0, product.unitCost);
 	}
 
 	if ((product.importBatches?.length ?? 0) > 0) {

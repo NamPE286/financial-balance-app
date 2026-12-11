@@ -12,12 +12,12 @@ src/lib/
 │   ├── linear-algebra.ts  # Khử Gauss có chọn phần tử trụ cột (Ax = b)
 │   ├── root-finding.ts    # Chia đôi (Bisection), Dây cung (Secant), Newton-Raphson
 │   ├── regression.ts      # Bình phương tối thiểu (Tuyến tính, Đa thức, Lũy thừa, Mũ)
-│   ├── interpolation.ts   # Nội suy Tuyến tính từng đoạn, Newton, Natural Cubic Spline
+│   ├── interpolation.ts   # Natural Cubic Spline (app luôn dùng) + LOO; Tuyến tính, Newton để đối chiếu
 │   ├── calculus.ts        # Đạo hàm số, Tích phân Simpson, Tìm cực trị Golden Section
 │   └── error-analysis.ts  # Lý thuyết sai số & Sai số truyền lan (Worst-case, RSS)
 │
 ├── finance/               # Tầng 2: Mô hình tài chính thương mại (chỉ import #lib/math)
-│   ├── demand-model.ts    # Khớp hàm cầu x = D(p)
+│   ├── demand-model.ts    # Spline từ mốc: x = D(p), R(p) = p·D(p); dùng chung cho c(Q)
 │   ├── cost-model.ts      # Tổng chi phí 4 nhóm A, B, C, D + điều chỉnh T, Q, S
 │   ├── balance-engine.ts  # Tính cán cân, điểm hòa vốn x*, khoảng giá [p_min, p_max], độ nhạy
 │   ├── chart-data.ts      # Tính toán tọa độ & đường cong SVG cho biểu đồ

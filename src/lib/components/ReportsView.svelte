@@ -14,6 +14,7 @@
 	import { Tabs, TabsContent, TabsList, TabsTrigger } from '#lib/components/ui/tabs/index.js';
 	import AlgorithmInspector from './AlgorithmInspector.svelte';
 	import BreakEvenChart from './BreakEvenChart.svelte';
+	import ProductAnalysisReport from './ProductAnalysisReport.svelte';
 	import CostBreakdownChart from './CostBreakdownChart.svelte';
 	import SummaryCards from './SummaryCards.svelte';
 	import {
@@ -153,6 +154,7 @@
 				<TabsTrigger value="costs" class="text-xs">2. Tổng hợp Chi phí & Độ nhạy</TabsTrigger>
 				<TabsTrigger value="inventory" class="text-xs">3. Dự báo Kho & Giá nhập</TabsTrigger>
 				<TabsTrigger value="algorithms" class="text-xs">4. Chi tiết Phương pháp tính</TabsTrigger>
+				<TabsTrigger value="product" class="text-xs">5. Phân tích sản phẩm (Spline)</TabsTrigger>
 			</TabsList>
 
 			<!-- TAB 1: BIỂU ĐỒ CÁN CÂN + HIỆU QUẢ TỪNG SẢN PHẨM -->
@@ -485,6 +487,11 @@
 			<!-- TAB 4: CHI TIẾT PHƯƠNG PHÁP TÍNH -->
 			<TabsContent value="algorithms" class="mt-4">
 				<AlgorithmInspector {analysis} />
+			</TabsContent>
+
+			<!-- TAB 5: PHÂN TÍCH TỪNG SẢN PHẨM (Spline D(p), c(Q), P(p), sai số) -->
+			<TabsContent value="product" class="mt-4">
+				<ProductAnalysisReport bind:scenario {analysis} {onApplyOptimalPrice} />
 			</TabsContent>
 		</Tabs>
 	</div>

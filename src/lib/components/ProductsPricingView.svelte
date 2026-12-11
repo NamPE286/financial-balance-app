@@ -14,9 +14,11 @@
 		TableRow
 	} from '#lib/components/ui/table/index.js';
 	import {
+		buildDemandModel,
 		createProductItem,
 		formatQuantity,
-		type FinancialScenarioInput
+		type FinancialScenarioInput,
+		type ProductItem
 	} from '#lib/finance';
 	import { ArrowRight, Package, Plus, Search, Trash2, X } from '@lucide/svelte';
 
@@ -26,6 +28,15 @@
 	}
 
 	let { scenario = $bindable(), onOpenProductDetail }: Props = $props();
+
+	/** Sản phẩm có ≥ 2 mốc bán hàng → sản lượng tự nội suy Spline D(p) (khóa bật) */
+	function hasDemandSpline(prod: ProductItem): boolean {
+		return buildDemandModel(prod).spline !== null;
+	}
+
+	function splineQuantity(prod: ProductItem): number {
+		return Math.round(buildDemandModel(prod).quantityAtPrice(prod.price));
+	}
 
 	let searchQuery = $state('');
 	let statusFilter: 'all' | 'active' | 'inactive' = $state('all');
@@ -333,8 +344,8 @@
 										<span class="font-mono">{prod.sku}</span>
 										<span>·</span>
 										<span>{prod.category}</span>
-										{#if prod.demandMode === 'fitted'}
-											<Badge variant="secondary" class="h-4 px-1 text-[10px]">Hàm cầu D(p)</Badge>
+										{#if hasDemandSpline(prod)}
+											<Badge variant="secondary" class="h-4 px-1 text-[10px]">Spline D(p)</Badge>
 										{/if}
 									</div>
 								</div>
@@ -384,8 +395,13 @@
 								aria-label={`Sản lượng bán dự kiến ${prod.name}`}
 								min="0"
 								step="1"
-								disabled={prod.demandMode === 'fitted'}
-								bind:value={prod.expectedQuantity}
+								disabled={hasDemandSpline(prod)}
+								title={hasDemandSpline(prod) ? 'Sản lượng được nội suy spline từ mốc bán hàng D(p)' : undefined}
+								value={hasDemandSpline(prod) ? splineQuantity(prod) : prod.expectedQuantity}
+								oninput={(e) => {
+									const v = Number((e.currentTarget as HTMLInputElement).value);
+									if (Number.isFinite(v)) prod.expectedQuantity = v;
+								}}
 								class="h-8 min-w-20 tabular-nums text-xs"
 							/>
 						</TableCell>

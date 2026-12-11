@@ -164,16 +164,12 @@ function buildRetailPreset(): FinancialScenarioInput {
 			}),
 			expectedQuantity: 380,
 			adjustments: defaultProductAdjustments({ importCycleDays: 7, batchQuantity: 90, operationScale: 1.0 }),
-			useTieredWholesale: false,
-			interpolationMethod: 'cubic-spline',
 			wholesaleTiers: [
 				{ x: 100, y: 182_000 },
 				{ x: 250, y: 168_000 },
 				{ x: 450, y: 156_000 },
 				{ x: 700, y: 146_000 }
 			],
-			demandMode: 'fitted',
-			demandModelType: 'power',
 			demandSamples: [
 				{ x: 270_000, y: 560 },
 				{ x: 315_000, y: 455 },
@@ -204,15 +200,11 @@ function buildRetailPreset(): FinancialScenarioInput {
 			// Dự kiến bán 260 > sẵn có ~232 -> kích hoạt cảnh báo thiếu hàng thực tế để demo!
 			expectedQuantity: 260,
 			adjustments: defaultProductAdjustments({ importCycleDays: 10, batchQuantity: 80, operationScale: 1.0 }),
-			useTieredWholesale: false,
-			interpolationMethod: 'piecewise-linear',
 			wholesaleTiers: [
 				{ x: 80, y: 222_000 },
 				{ x: 200, y: 210_000 },
 				{ x: 400, y: 196_000 }
 			],
-			demandMode: 'fixed',
-			demandModelType: 'linear',
 			demandSamples: [
 				{ x: 380_000, y: 320 },
 				{ x: 445_000, y: 260 },
@@ -240,15 +232,11 @@ function buildRetailPreset(): FinancialScenarioInput {
 			}),
 			expectedQuantity: 360,
 			adjustments: defaultProductAdjustments({ importCycleDays: 7, batchQuantity: 100, operationScale: 1.0 }),
-			useTieredWholesale: false,
-			interpolationMethod: 'cubic-spline',
 			wholesaleTiers: [
 				{ x: 100, y: 134_000 },
 				{ x: 250, y: 124_000 },
 				{ x: 500, y: 114_000 }
 			],
-			demandMode: 'fixed',
-			demandModelType: 'linear',
 			demandSamples: [
 				{ x: 235_000, y: 440 },
 				{ x: 285_000, y: 360 },
@@ -276,15 +264,11 @@ function buildRetailPreset(): FinancialScenarioInput {
 			}),
 			expectedQuantity: 185,
 			adjustments: defaultProductAdjustments({ importCycleDays: 12, batchQuantity: 60, operationScale: 1.0 }),
-			useTieredWholesale: false,
-			interpolationMethod: 'newton',
 			wholesaleTiers: [
 				{ x: 50, y: 295_000 },
 				{ x: 150, y: 278_000 },
 				{ x: 300, y: 260_000 }
 			],
-			demandMode: 'fixed',
-			demandModelType: 'exponential',
 			demandSamples: [
 				{ x: 470_000, y: 255 },
 				{ x: 560_000, y: 185 },
@@ -312,15 +296,11 @@ function buildRetailPreset(): FinancialScenarioInput {
 			}),
 			expectedQuantity: 220,
 			adjustments: defaultProductAdjustments({ importCycleDays: 15, batchQuantity: 80, operationScale: 1.0 }),
-			useTieredWholesale: false,
-			interpolationMethod: 'piecewise-linear',
 			wholesaleTiers: [
 				{ x: 80, y: 90_000 },
 				{ x: 200, y: 82_000 },
 				{ x: 400, y: 74_000 }
 			],
-			demandMode: 'fixed',
-			demandModelType: 'linear',
 			demandSamples: [
 				{ x: 185_000, y: 275 },
 				{ x: 225_000, y: 220 },
@@ -395,15 +375,11 @@ function buildMinimartPreset(): FinancialScenarioInput {
 			}),
 			expectedQuantity: 2_200,
 			adjustments: defaultProductAdjustments({ importCycleDays: 3, batchQuantity: 220, operationScale: 1.0 }),
-			useTieredWholesale: false,
-			interpolationMethod: 'piecewise-linear',
 			wholesaleTiers: [
 				{ x: 500, y: 29_000 },
 				{ x: 1500, y: 28_000 },
 				{ x: 3000, y: 26_800 }
 			],
-			demandMode: 'fitted',
-			demandModelType: 'linear',
 			demandSamples: [
 				{ x: 33_000, y: 2_680 },
 				{ x: 35_500, y: 2_450 },
@@ -433,14 +409,10 @@ function buildMinimartPreset(): FinancialScenarioInput {
 			}),
 			expectedQuantity: 540,
 			adjustments: defaultProductAdjustments({ importCycleDays: 7, batchQuantity: 120, operationScale: 1.0 }),
-			useTieredWholesale: false,
-			interpolationMethod: 'piecewise-linear',
 			wholesaleTiers: [
 				{ x: 150, y: 143_000 },
 				{ x: 500, y: 137_000 }
 			],
-			demandMode: 'fixed',
-			demandModelType: 'linear',
 			demandSamples: [
 				{ x: 165_000, y: 620 },
 				{ x: 178_000, y: 540 },
@@ -468,14 +440,10 @@ function buildMinimartPreset(): FinancialScenarioInput {
 			}),
 			expectedQuantity: 450,
 			adjustments: defaultProductAdjustments({ importCycleDays: 10, batchQuantity: 140, operationScale: 1.0 }),
-			useTieredWholesale: false,
-			interpolationMethod: 'piecewise-linear',
 			wholesaleTiers: [
 				{ x: 120, y: 112_000 },
 				{ x: 450, y: 104_000 }
 			],
-			demandMode: 'fixed',
-			demandModelType: 'linear',
 			demandSamples: [
 				{ x: 138_000, y: 520 },
 				{ x: 152_000, y: 450 },
@@ -503,14 +471,10 @@ function buildMinimartPreset(): FinancialScenarioInput {
 			}),
 			expectedQuantity: 1_280,
 			adjustments: defaultProductAdjustments({ importCycleDays: 2, batchQuantity: 90, operationScale: 1.0 }),
-			useTieredWholesale: false,
-			interpolationMethod: 'piecewise-linear',
 			wholesaleTiers: [
 				{ x: 300, y: 50_000 },
 				{ x: 1200, y: 46_500 }
 			],
-			demandMode: 'fixed',
-			demandModelType: 'linear',
 			demandSamples: [
 				{ x: 64_000, y: 1_450 },
 				{ x: 72_000, y: 1_280 },
@@ -538,14 +502,10 @@ function buildMinimartPreset(): FinancialScenarioInput {
 			}),
 			expectedQuantity: 490,
 			adjustments: defaultProductAdjustments({ importCycleDays: 8, batchQuantity: 120, operationScale: 1.0 }),
-			useTieredWholesale: false,
-			interpolationMethod: 'piecewise-linear',
 			wholesaleTiers: [
 				{ x: 150, y: 92_000 },
 				{ x: 500, y: 86_000 }
 			],
-			demandMode: 'fixed',
-			demandModelType: 'linear',
 			demandSamples: [
 				{ x: 108_000, y: 560 },
 				{ x: 118_000, y: 490 },
@@ -614,15 +574,11 @@ function buildEcommercePreset(): FinancialScenarioInput {
 			}),
 			expectedQuantity: 540,
 			adjustments: defaultProductAdjustments({ importCycleDays: 10, batchQuantity: 180, operationScale: 1.0 }),
-			useTieredWholesale: false,
-			interpolationMethod: 'cubic-spline',
 			wholesaleTiers: [
 				{ x: 150, y: 142_000 },
 				{ x: 400, y: 132_000 },
 				{ x: 800, y: 120_000 }
 			],
-			demandMode: 'fitted',
-			demandModelType: 'exponential',
 			demandSamples: [
 				{ x: 239_000, y: 840 },
 				{ x: 269_000, y: 670 },
@@ -652,14 +608,10 @@ function buildEcommercePreset(): FinancialScenarioInput {
 			}),
 			expectedQuantity: 440,
 			adjustments: defaultProductAdjustments({ importCycleDays: 10, batchQuantity: 150, operationScale: 1.0 }),
-			useTieredWholesale: false,
-			interpolationMethod: 'piecewise-linear',
 			wholesaleTiers: [
 				{ x: 100, y: 102_000 },
 				{ x: 500, y: 90_000 }
 			],
-			demandMode: 'fixed',
-			demandModelType: 'linear',
 			demandSamples: [
 				{ x: 195_000, y: 530 },
 				{ x: 229_000, y: 440 },
@@ -687,14 +639,10 @@ function buildEcommercePreset(): FinancialScenarioInput {
 			}),
 			expectedQuantity: 420,
 			adjustments: defaultProductAdjustments({ importCycleDays: 12, batchQuantity: 140, operationScale: 1.0 }),
-			useTieredWholesale: false,
-			interpolationMethod: 'piecewise-linear',
 			wholesaleTiers: [
 				{ x: 100, y: 58_000 },
 				{ x: 500, y: 49_000 }
 			],
-			demandMode: 'fixed',
-			demandModelType: 'linear',
 			demandSamples: [
 				{ x: 125_000, y: 510 },
 				{ x: 149_000, y: 420 },
@@ -722,14 +670,10 @@ function buildEcommercePreset(): FinancialScenarioInput {
 			}),
 			expectedQuantity: 380,
 			adjustments: defaultProductAdjustments({ importCycleDays: 10, batchQuantity: 120, operationScale: 1.0 }),
-			useTieredWholesale: false,
-			interpolationMethod: 'piecewise-linear',
 			wholesaleTiers: [
 				{ x: 100, y: 80_000 },
 				{ x: 400, y: 71_000 }
 			],
-			demandMode: 'fixed',
-			demandModelType: 'linear',
 			demandSamples: [
 				{ x: 159_000, y: 460 },
 				{ x: 189_000, y: 380 },
@@ -757,14 +701,10 @@ function buildEcommercePreset(): FinancialScenarioInput {
 			}),
 			expectedQuantity: 340,
 			adjustments: defaultProductAdjustments({ importCycleDays: 12, batchQuantity: 100, operationScale: 1.0 }),
-			useTieredWholesale: false,
-			interpolationMethod: 'piecewise-linear',
 			wholesaleTiers: [
 				{ x: 100, y: 120_000 },
 				{ x: 400, y: 108_000 }
 			],
-			demandMode: 'fixed',
-			demandModelType: 'linear',
 			demandSamples: [
 				{ x: 225_000, y: 410 },
 				{ x: 259_000, y: 340 },
@@ -848,15 +788,11 @@ export function createProductItem(
 		importBatches: [],
 		expectedQuantity: qty,
 		adjustments: defaultProductAdjustments({ batchQuantity: Math.max(20, Math.round(qty * 0.6)) }),
-		useTieredWholesale: false,
-		interpolationMethod: 'piecewise-linear',
 		wholesaleTiers: [
 			{ x: 50, y: Math.round(unitCost * 1.06) },
 			{ x: 200, y: unitCost },
 			{ x: 500, y: Math.round(unitCost * 0.92) }
 		],
-		demandMode: 'fixed',
-		demandModelType: 'power',
 		demandSamples: [
 			{ x: Math.round(price * 0.8), y: Math.round(qty * 1.35) },
 			{ x: price, y: qty },

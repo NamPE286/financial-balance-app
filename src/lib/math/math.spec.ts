@@ -10,6 +10,7 @@ import {
 	fitPolynomialLeastSquares,
 	fitPowerLeastSquares,
 	goldenSectionMaximize,
+	splineLeaveOneOut,
 	newtonRaphson,
 	numericalDerivative,
 	propagateError,
@@ -136,5 +137,38 @@ describe('Calculus & Error Propagation', () => {
 		expect(err.nominalValue).toBeCloseTo(35, 6);
 		expect(err.maxAbsoluteError).toBeCloseTo(4, 4);
 		expect(err.rssAbsoluteError).toBeCloseTo(Math.sqrt(10), 4);
+	});
+});
+
+describe('Natural Cubic Spline segments & leave-one-out', () => {
+	it('exposes C² segments that reproduce knots and natural end conditions', () => {
+		const pts = [
+			{ x: 0, y: 1 },
+			{ x: 1, y: 3 },
+			{ x: 2, y: 2 },
+			{ x: 4, y: 5 }
+		];
+		const spline = buildCubicSplineInterpolation(pts);
+		const segs = spline.segments!;
+		expect(segs).toHaveLength(3);
+		// S''(x0) = 2c_0 = 0 (biên tự nhiên)
+		expect(segs[0].c).toBeCloseTo(0, 9);
+		for (let k = 0; k < segs.length - 1; k++) {
+			const s = segs[k];
+			const h = s.x1 - s.x0;
+			const yEnd = s.a + s.b * h + s.c * h * h + s.d * h ** 3;
+			const dEnd = s.b + 2 * s.c * h + 3 * s.d * h * h;
+			expect(yEnd).toBeCloseTo(segs[k + 1].a, 9); // liên tục C⁰
+			expect(dEnd).toBeCloseTo(segs[k + 1].b, 9); // liên tục C¹
+		}
+		expect(spline.evaluate(2)).toBe(2);
+	});
+
+	it('measures leave-one-out error only on interior knots', () => {
+		const linear = [1, 2, 3, 4, 5].map((x) => ({ x, y: 2 * x + 1 }));
+		const loo = splineLeaveOneOut(linear)!;
+		expect(loo.tested).toBe(3);
+		expect(loo.maxPercent).toBeLessThan(1e-9);
+		expect(splineLeaveOneOut(linear.slice(0, 2))).toBeNull();
 	});
 });

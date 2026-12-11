@@ -197,9 +197,7 @@
 			{:else if activeSection === 'product-detail'}
 				<ProductDetailView
 					bind:scenario
-					{analysis}
 					onBackToProducts={() => (activeSection = 'products')}
-					onApplyOptimalPrice={handleApplyOptimalPrice}
 				/>
 			{:else if activeSection === 'costs'}
 				<CostsLedgerView bind:scenario />

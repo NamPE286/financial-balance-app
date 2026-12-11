@@ -7,6 +7,7 @@ import {
 } from '#lib/math';
 import { clonePlain } from './clone';
 import {
+	buildUnitCostSpline,
 	evaluatePortfolioCosts,
 	evaluateProductUnitCost,
 	forecastProductInventory,
@@ -190,7 +191,7 @@ function solveSelectedProductPriceAnalysis(
 	if (
 		!selectedEntry ||
 		!selectedEntry.product.active ||
-		selectedEntry.product.demandMode !== 'fitted'
+		!selectedEntry.demand.spline
 	) {
 		return {
 			analysis: {
@@ -209,12 +210,8 @@ function solveSelectedProductPriceAnalysis(
 	}
 
 	const target = selectedEntry.product;
-	const samplePrices = target.demandSamples.map((s) => s.x).filter((v) => v > 0);
-	const minSample = samplePrices.length > 0 ? Math.min(...samplePrices) : target.price * 0.5;
-	const maxSample = samplePrices.length > 0 ? Math.max(...samplePrices) : target.price * 1.8;
-
-	const minP = Math.max(1000, Math.min(minSample, target.price) * 0.65);
-	const maxP = Math.max(maxSample, target.price) * 1.45;
+	// Spline chỉ tin cậy TRONG miền mốc bán hàng [p_0, p_n] → không ngoại suy giá
+	const [minP, maxP] = selectedEntry.demand.spline.domain;
 
 	const evaluateAtTargetPrice = (testPrice: number) => {
 		const targetQty = selectedEntry.demand.quantityAtPrice(testPrice);
@@ -435,11 +432,7 @@ export function analyzeFinancialBalance(input: FinancialScenarioInput): Financia
 
 	const rawMix = input.products.map((product) => {
 		const demand = buildDemandModel(product);
-		const nominalQty = product.active
-			? product.demandMode === 'fitted'
-				? demand.quantityAtPrice(Math.max(0, product.price))
-				: Math.max(0, product.expectedQuantity)
-			: 0;
+		const nominalQty = product.active ? demand.quantityAtPrice(Math.max(0, product.price)) : 0;
 		return { product, demand, nominalQty };
 	});
 
@@ -516,7 +509,7 @@ export function analyzeFinancialBalance(input: FinancialScenarioInput): Financia
 			m.product.active ? qty : 0,
 			effectiveUnitCost,
 			directExpenses,
-			m.demand.fit
+			m.demand.spline
 		);
 
 		return {
@@ -541,8 +534,9 @@ export function analyzeFinancialBalance(input: FinancialScenarioInput): Financia
 					: null,
 			inventory,
 			uncertainty,
-			demandFit: m.demand.fit,
-			demandFitError: m.demand.error
+			demandSpline: m.demand.spline,
+			costSpline: buildUnitCostSpline(m.product)?.summary ?? null,
+			demandNote: m.demand.note
 		};
 	});
 
@@ -674,8 +668,7 @@ export function analyzeFinancialBalance(input: FinancialScenarioInput): Financia
 		marginalCost,
 		productResults,
 		selectedProductResult,
-		demandFit: selectedProductResult?.demandFit ?? null,
-		demandFitError: selectedProductResult?.demandFitError ?? null,
+		demandSpline: selectedProductResult?.demandSpline ?? null,
 		quantityBreakEven,
 		priceBreakEven,
 		autoUncertainty,

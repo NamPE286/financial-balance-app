@@ -2,16 +2,17 @@
  * Tự động ước lượng biên độ sai số đầu vào (Δp%, Δx%, Δc%, ΔFix%)
  * cho TỪNG SẢN PHẨM và toàn cửa hàng dựa trên độ phân tán thống kê thực tế:
  * - Hệ số biến thiên (Coefficient of Variation - CV = σ / μ) của các lượt nhập hàng
- * - Sai số căn quân phương chuẩn hóa (RMSE / x) của mô hình Bình phương tối thiểu D(p)
+ * - Sai số kiểm chứng chéo bỏ-1-mốc (LOO) của hàm nội suy Spline D(p) và c(Q)
  * - Phân tán định mức chi phí trong Sổ quỹ
  */
 
-import { propagateError, type RegressionResult } from '#lib/math';
+import { propagateError } from '#lib/math';
 import type {
 	CostLedgerItem,
 	PortfolioAutoUncertainty,
 	ProductItem,
-	ProductUncertaintyEstimate
+	ProductUncertaintyEstimate,
+	SplineFunctionSummary
 } from './types';
 
 function clamp(val: number, min: number, max: number): number {
@@ -35,7 +36,7 @@ export function estimateProductUncertainty(
 	effectiveQuantity: number,
 	effectiveUnitCost: number,
 	directExpenses: number,
-	demandFit: RegressionResult | null
+	demandSpline: SplineFunctionSummary | null
 ): ProductUncertaintyEstimate {
 	const batches = product.importBatches ?? [];
 
@@ -47,23 +48,23 @@ export function estimateProductUncertainty(
 	if (batchCostCv !== null) {
 		unitCostPercent = clamp(Math.max(1.0, batchCostCv), 1.0, 35.0);
 		unitCostSource = `CV đơn giá từ ${batches.length} lượt nhập`;
-	} else if (product.useTieredWholesale && product.wholesaleTiers.length >= 2) {
+	} else if (product.wholesaleTiers.length >= 2) {
 		const tierCv = coefficientOfVariationPercent(product.wholesaleTiers.map((t) => t.y));
 		if (tierCv !== null) {
 			unitCostPercent = clamp(tierCv * 0.5, 1.5, 20.0);
-			unitCostSource = 'Ước lượng từ biên độ bảng chiết khấu sỉ';
+			unitCostSource = 'Ước lượng từ biên độ mốc giá vốn c(Q)';
 		}
 	}
 
-	// 2. Sai số sản lượng Δx_i (%) từ RMSE của hàm cầu D(p) hoặc CV khối lượng nhập
+	// 2. Sai số sản lượng Δx_i (%) từ sai số LOO của spline D(p) hoặc CV khối lượng nhập
 	let quantityPercent = 8.0;
 	let quantitySource = 'Mức biến động nhu cầu nền';
 
-	if (product.demandMode === 'fitted' && demandFit && effectiveQuantity > 1e-9) {
-		const nrmse = (demandFit.rmse / effectiveQuantity) * 100;
-		// Kết hợp sai số khớp RMSE và biên bất định thị trường tối thiểu 2.5%
-		quantityPercent = clamp(Math.max(2.5, nrmse * 1.5), 2.5, 35.0);
-		quantitySource = `Từ sai số khớp RMSE của D(p) (${demandFit.rmse.toFixed(1)} sp)`;
+	const loo = demandSpline?.leaveOneOut ?? null;
+	if (loo && effectiveQuantity > 1e-9) {
+		// Spline đi qua đúng mọi mốc → dùng sai số bỏ-1-mốc làm thước đo bất định giữa các mốc
+		quantityPercent = clamp(Math.max(2.5, loo.meanPercent), 2.5, 35.0);
+		quantitySource = `Từ sai số LOO của spline D(p) (TB ${loo.meanPercent.toFixed(2)}%, ${loo.tested} mốc trong)`;
 	} else {
 		const batchQtyCv = coefficientOfVariationPercent(batches.map((b) => b.quantity));
 		if (batchQtyCv !== null) {
@@ -76,7 +77,7 @@ export function estimateProductUncertainty(
 	let pricePercent = clamp(unitCostPercent * 0.5, 1.5, 10.0);
 	let priceSource = 'Truyền dẫn từ độ biến động giá vốn nhập';
 
-	if (product.demandMode === 'fitted' && product.demandSamples.length >= 2) {
+	if (demandSpline && product.demandSamples.length >= 2) {
 		const samplePriceCv = coefficientOfVariationPercent(product.demandSamples.map((s) => s.x));
 		if (samplePriceCv !== null) {
 			pricePercent = clamp(samplePriceCv * 0.25, 1.5, 15.0);

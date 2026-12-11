@@ -1,13 +1,10 @@
 import type {
 	ErrorPropagationResult,
-	InterpolationMethod,
+	LeaveOneOutResult,
 	Point2D,
-	RegressionModelType,
-	RegressionResult,
-	RootFindingResult
+	RootFindingResult,
+	SplineSegment
 } from '#lib/math';
-
-export type DemandMode = 'fixed' | 'fitted';
 
 export interface ProductImportBatch {
 	id: string;
@@ -42,12 +39,29 @@ export interface ProductItem {
 	expectedQuantity: number;
 	/** Yếu tố điều chỉnh T_i, Q_i, S_i cấu hình riêng cho từng sản phẩm */
 	adjustments: AdjustmentFactorsInput;
-	useTieredWholesale: boolean;
-	interpolationMethod: InterpolationMethod;
+	/**
+	 * Mốc giá vốn theo quy mô lô nhập (Q, c). Luôn nội suy bằng Natural Cubic Spline
+	 * để ra hàm giá vốn c(Q) khi có ≥ 2 mốc.
+	 */
 	wholesaleTiers: Point2D[];
-	demandMode: DemandMode;
-	demandModelType: Exclude<RegressionModelType, 'polynomial'>;
+	/**
+	 * Mốc bán hàng (giá bán p, sản lượng x). Luôn nội suy bằng Natural Cubic Spline
+	 * để ra hàm sản lượng x = D(p) và doanh thu R(p) = p·D(p) khi có ≥ 2 mốc.
+	 */
 	demandSamples: Point2D[];
+}
+
+/** Tóm tắt 1 hàm nội suy spline của sản phẩm (để hiển thị & kiểm chứng) */
+export interface SplineFunctionSummary {
+	/** Tên hàm, vd: "D(p)" hoặc "c(Q)" */
+	label: string;
+	knotCount: number;
+	/** Miền nội suy hợp lệ [x_0, x_n] — ngoài miền này giá trị bị kẹp tại mốc biên */
+	domain: [number, number];
+	segments: SplineSegment[];
+	/** 'cubic-spline' khi ≥ 3 mốc, 'piecewise-linear' khi đúng 2 mốc */
+	method: 'cubic-spline' | 'piecewise-linear';
+	leaveOneOut: LeaveOneOutResult | null;
 }
 
 export type CostGroupCode = 'A' | 'B' | 'C' | 'D';
@@ -146,8 +160,9 @@ export interface ProductEvaluation {
 	breakEvenQuantity: number | null;
 	inventory: ProductInventoryForecast;
 	uncertainty: ProductUncertaintyEstimate;
-	demandFit: RegressionResult | null;
-	demandFitError: string | null;
+	demandSpline: SplineFunctionSummary | null;
+	costSpline: SplineFunctionSummary | null;
+	demandNote: string | null;
 }
 
 export interface EvaluatedCostItem {
@@ -273,8 +288,7 @@ export interface FinancialAnalysisResult {
 	marginalCost: number;
 	productResults: ProductEvaluation[];
 	selectedProductResult: ProductEvaluation | null;
-	demandFit: RegressionResult | null;
-	demandFitError: string | null;
+	demandSpline: SplineFunctionSummary | null;
 	quantityBreakEven: BreakEvenQuantityAnalysis;
 	priceBreakEven: BreakEvenPriceAnalysis;
 	autoUncertainty: PortfolioAutoUncertainty;

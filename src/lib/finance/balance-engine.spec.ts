@@ -149,4 +149,53 @@ describe('Multi-Product, Per-Product T/Q/S, Auto-Uncertainty & Large Prefills', 
 		expect(eval2.directExpenses).toBe(0);
 		expect(res.costs.groupB).toBe(1_000_000);
 	});
+
+	it('locks spline interpolation on for quantity D(p), revenue and unit cost c(Q)', () => {
+		const blank = createBlankScenario();
+		const p = createProductItem(0, { name: 'SP', price: 200_000, unitCost: 100_000, expectedQuantity: 100 });
+		p.demandSamples = [
+			{ x: 150_000, y: 160 },
+			{ x: 200_000, y: 100 },
+			{ x: 260_000, y: 60 }
+		];
+		p.wholesaleTiers = [
+			{ x: 50, y: 110_000 },
+			{ x: 150, y: 100_000 },
+			{ x: 300, y: 92_000 }
+		];
+		p.adjustments.enabled = false;
+		blank.products = [p];
+		blank.selectedProductId = p.id;
+
+		const res = analyzeFinancialBalance(blank);
+		const ev = res.productResults[0];
+		// Sản lượng lấy từ spline tại giá hiện tại (đi qua đúng mốc)
+		expect(ev.effectiveQuantity).toBe(100);
+		expect(ev.demandSpline?.method).toBe('cubic-spline');
+		expect(ev.demandSpline?.leaveOneOut?.tested).toBe(1);
+		// Giá vốn từ spline c(Q) tại Q = 100 nằm giữa 2 mốc 110k và 100k
+		expect(ev.costSpline).not.toBeNull();
+		expect(ev.effectiveUnitCost).toBeLessThan(110_000);
+		expect(ev.effectiveUnitCost).toBeGreaterThan(100_000);
+		// Phân tích giá chỉ trong miền mốc — không ngoại suy
+		expect(res.priceBreakEven.enabled).toBe(true);
+		expect(res.priceBreakEven.optimalPrice!).toBeGreaterThanOrEqual(150_000);
+		expect(res.priceBreakEven.optimalPrice!).toBeLessThanOrEqual(260_000);
+		// Đổi giá bán → sản lượng nội suy thay đổi theo
+		p.price = 230_000;
+		const res2 = analyzeFinancialBalance(blank);
+		expect(res2.productResults[0].effectiveQuantity).toBeGreaterThan(60);
+		expect(res2.productResults[0].effectiveQuantity).toBeLessThan(100);
+	});
+
+	it('falls back to manual expected quantity when fewer than 2 sales knots', () => {
+		const blank = createBlankScenario();
+		const p = createProductItem(0, { name: 'SP', price: 200_000, expectedQuantity: 77 });
+		p.demandSamples = [{ x: 200_000, y: 120 }];
+		blank.products = [p];
+		const res = analyzeFinancialBalance(blank);
+		expect(res.productResults[0].effectiveQuantity).toBe(77);
+		expect(res.productResults[0].demandSpline).toBeNull();
+		expect(res.priceBreakEven.enabled).toBe(false);
+	});
 });

@@ -14,14 +14,26 @@ function normalizeScenario(data: unknown): FinancialScenarioInput | null {
 		return null;
 	}
 	const cloned = clonePlain(candidate as FinancialScenarioInput);
-	cloned.products = cloned.products.map((p) => ({
-		...p,
-		stockQuantity: typeof p.stockQuantity === 'number' ? p.stockQuantity : 0,
-		importBatches: Array.isArray(p.importBatches) ? p.importBatches : [],
-		adjustments: p.adjustments
-			? defaultProductAdjustments(p.adjustments)
-			: defaultProductAdjustments()
-	}));
+	cloned.products = cloned.products.map((raw) => {
+		// Bỏ các trường cấu hình cũ (công tắc nội suy / chọn mô hình) — nay Spline luôn bật
+		const {
+			useTieredWholesale: _t,
+			interpolationMethod: _m,
+			demandMode: _d,
+			demandModelType: _k,
+			...p
+		} = raw as typeof raw & Record<string, unknown>;
+		return {
+			...p,
+			wholesaleTiers: Array.isArray(p.wholesaleTiers) ? p.wholesaleTiers : [],
+			demandSamples: Array.isArray(p.demandSamples) ? p.demandSamples : [],
+			stockQuantity: typeof p.stockQuantity === 'number' ? p.stockQuantity : 0,
+			importBatches: Array.isArray(p.importBatches) ? p.importBatches : [],
+			adjustments: p.adjustments
+				? defaultProductAdjustments(p.adjustments)
+				: defaultProductAdjustments()
+		};
+	});
 	return cloned;
 }
 

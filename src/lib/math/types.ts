@@ -53,10 +53,32 @@ export interface RegressionResult {
 
 export type InterpolationMethod = 'piecewise-linear' | 'newton' | 'cubic-spline';
 
+/** Hệ số 1 đoạn spline: S_k(x) = a + b·(x−x0) + c·(x−x0)² + d·(x−x0)³ trên [x0, x1] */
+export interface SplineSegment {
+	x0: number;
+	x1: number;
+	a: number;
+	b: number;
+	c: number;
+	d: number;
+}
+
 export interface InterpolationResult {
 	method: InterpolationMethod;
 	points: Point2D[];
 	evaluate: (x: number) => number;
+	/** Chỉ có với Cubic Spline (n ≥ 3) hoặc tuyến tính từng đoạn (n = 2) */
+	segments?: SplineSegment[];
+}
+
+/** Sai số kiểm chứng chéo bỏ-1-mốc (leave-one-out) tại các mốc trong */
+export interface LeaveOneOutResult {
+	/** Số mốc trong đã kiểm tra */
+	tested: number;
+	/** Trung bình |S₋ᵢ(xᵢ) − yᵢ| / |yᵢ| (%) */
+	meanPercent: number;
+	/** Lớn nhất |S₋ᵢ(xᵢ) − yᵢ| / |yᵢ| (%) */
+	maxPercent: number;
 }
 
 export interface OptimizationResult {

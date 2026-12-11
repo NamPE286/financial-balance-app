@@ -318,7 +318,7 @@
 						text-anchor="middle"
 						class="fill-muted-foreground text-[10px] font-medium"
 					>
-						Giá bán sản phẩm p (VND) · Đường nét đứt: hàm cầu D(p) đã khớp
+						Giá bán sản phẩm p (VND) · Đường nét đứt: sản lượng D(p) nội suy spline
 					</text>
 
 					<!-- Vùng diện tích dưới đường lợi nhuận -->
