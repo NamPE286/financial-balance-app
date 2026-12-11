@@ -165,10 +165,12 @@ function buildRetailPreset(): FinancialScenarioInput {
 			expectedQuantity: 380,
 			adjustments: defaultProductAdjustments({ importCycleDays: 7, batchQuantity: 90, operationScale: 1.0 }),
 			wholesaleTiers: [
-				{ x: 100, y: 182_000 },
-				{ x: 250, y: 168_000 },
-				{ x: 450, y: 156_000 },
-				{ x: 700, y: 146_000 }
+				{ x: 90, y: 255_000 },
+				{ x: 140, y: 218_000 },
+				{ x: 200, y: 194_000 },
+				{ x: 300, y: 171_000 },
+				{ x: 460, y: 151_000 },
+				{ x: 680, y: 137_000 }
 			],
 			demandSamples: [
 				{ x: 270_000, y: 560 },
@@ -201,9 +203,12 @@ function buildRetailPreset(): FinancialScenarioInput {
 			expectedQuantity: 260,
 			adjustments: defaultProductAdjustments({ importCycleDays: 10, batchQuantity: 80, operationScale: 1.0 }),
 			wholesaleTiers: [
-				{ x: 80, y: 222_000 },
-				{ x: 200, y: 210_000 },
-				{ x: 400, y: 196_000 }
+				{ x: 80, y: 328_000 },
+				{ x: 110, y: 288_000 },
+				{ x: 160, y: 247_000 },
+				{ x: 230, y: 215_000 },
+				{ x: 330, y: 188_000 },
+				{ x: 470, y: 166_000 }
 			],
 			demandSamples: [
 				{ x: 380_000, y: 320 },
@@ -233,9 +238,12 @@ function buildRetailPreset(): FinancialScenarioInput {
 			expectedQuantity: 360,
 			adjustments: defaultProductAdjustments({ importCycleDays: 7, batchQuantity: 100, operationScale: 1.0 }),
 			wholesaleTiers: [
-				{ x: 100, y: 134_000 },
-				{ x: 250, y: 124_000 },
-				{ x: 500, y: 114_000 }
+				{ x: 100, y: 190_000 },
+				{ x: 150, y: 162_000 },
+				{ x: 210, y: 143_000 },
+				{ x: 310, y: 125_000 },
+				{ x: 450, y: 110_000 },
+				{ x: 650, y: 98_000 }
 			],
 			demandSamples: [
 				{ x: 235_000, y: 440 },
@@ -265,9 +273,12 @@ function buildRetailPreset(): FinancialScenarioInput {
 			expectedQuantity: 185,
 			adjustments: defaultProductAdjustments({ importCycleDays: 12, batchQuantity: 60, operationScale: 1.0 }),
 			wholesaleTiers: [
-				{ x: 50, y: 295_000 },
-				{ x: 150, y: 278_000 },
-				{ x: 300, y: 260_000 }
+				{ x: 60, y: 437_000 },
+				{ x: 80, y: 386_000 },
+				{ x: 120, y: 325_000 },
+				{ x: 170, y: 282_000 },
+				{ x: 240, y: 247_000 },
+				{ x: 330, y: 219_000 }
 			],
 			demandSamples: [
 				{ x: 470_000, y: 255 },
@@ -297,9 +308,12 @@ function buildRetailPreset(): FinancialScenarioInput {
 			expectedQuantity: 220,
 			adjustments: defaultProductAdjustments({ importCycleDays: 15, batchQuantity: 80, operationScale: 1.0 }),
 			wholesaleTiers: [
-				{ x: 80, y: 90_000 },
-				{ x: 200, y: 82_000 },
-				{ x: 400, y: 74_000 }
+				{ x: 80, y: 129_500 },
+				{ x: 110, y: 111_500 },
+				{ x: 150, y: 96_500 },
+				{ x: 210, y: 82_700 },
+				{ x: 290, y: 71_400 },
+				{ x: 400, y: 61_900 }
 			],
 			demandSamples: [
 				{ x: 185_000, y: 275 },
@@ -376,9 +390,12 @@ function buildMinimartPreset(): FinancialScenarioInput {
 			expectedQuantity: 2_200,
 			adjustments: defaultProductAdjustments({ importCycleDays: 3, batchQuantity: 220, operationScale: 1.0 }),
 			wholesaleTiers: [
-				{ x: 500, y: 29_000 },
-				{ x: 1500, y: 28_000 },
-				{ x: 3000, y: 26_800 }
+				{ x: 220, y: 35_000 },
+				{ x: 390, y: 32_200 },
+				{ x: 700, y: 30_100 },
+				{ x: 1250, y: 28_500 },
+				{ x: 2220, y: 27_400 },
+				{ x: 3960, y: 26_500 }
 			],
 			demandSamples: [
 				{ x: 33_000, y: 2_680 },
@@ -410,8 +427,12 @@ function buildMinimartPreset(): FinancialScenarioInput {
 			expectedQuantity: 540,
 			adjustments: defaultProductAdjustments({ importCycleDays: 7, batchQuantity: 120, operationScale: 1.0 }),
 			wholesaleTiers: [
-				{ x: 150, y: 143_000 },
-				{ x: 500, y: 137_000 }
+				{ x: 120, y: 164_000 },
+				{ x: 180, y: 154_000 },
+				{ x: 280, y: 146_000 },
+				{ x: 420, y: 140_000 },
+				{ x: 640, y: 135_000 },
+				{ x: 970, y: 131_000 }
 			],
 			demandSamples: [
 				{ x: 165_000, y: 620 },
@@ -441,8 +462,12 @@ function buildMinimartPreset(): FinancialScenarioInput {
 			expectedQuantity: 450,
 			adjustments: defaultProductAdjustments({ importCycleDays: 10, batchQuantity: 140, operationScale: 1.0 }),
 			wholesaleTiers: [
-				{ x: 120, y: 112_000 },
-				{ x: 450, y: 104_000 }
+				{ x: 140, y: 140_000 },
+				{ x: 200, y: 127_000 },
+				{ x: 280, y: 116_000 },
+				{ x: 400, y: 107_000 },
+				{ x: 570, y: 99_000 },
+				{ x: 810, y: 92_000 }
 			],
 			demandSamples: [
 				{ x: 138_000, y: 520 },
@@ -472,8 +497,12 @@ function buildMinimartPreset(): FinancialScenarioInput {
 			expectedQuantity: 1_280,
 			adjustments: defaultProductAdjustments({ importCycleDays: 2, batchQuantity: 90, operationScale: 1.0 }),
 			wholesaleTiers: [
-				{ x: 300, y: 50_000 },
-				{ x: 1200, y: 46_500 }
+				{ x: 90, y: 66_200 },
+				{ x: 170, y: 58_900 },
+				{ x: 330, y: 53_400 },
+				{ x: 630, y: 49_500 },
+				{ x: 1200, y: 46_700 },
+				{ x: 2300, y: 44_700 }
 			],
 			demandSamples: [
 				{ x: 64_000, y: 1_450 },
@@ -503,8 +532,12 @@ function buildMinimartPreset(): FinancialScenarioInput {
 			expectedQuantity: 490,
 			adjustments: defaultProductAdjustments({ importCycleDays: 8, batchQuantity: 120, operationScale: 1.0 }),
 			wholesaleTiers: [
-				{ x: 150, y: 92_000 },
-				{ x: 500, y: 86_000 }
+				{ x: 120, y: 108_600 },
+				{ x: 180, y: 100_400 },
+				{ x: 270, y: 93_800 },
+				{ x: 400, y: 88_500 },
+				{ x: 590, y: 84_200 },
+				{ x: 880, y: 80_600 }
 			],
 			demandSamples: [
 				{ x: 108_000, y: 560 },
@@ -575,9 +608,12 @@ function buildEcommercePreset(): FinancialScenarioInput {
 			expectedQuantity: 540,
 			adjustments: defaultProductAdjustments({ importCycleDays: 10, batchQuantity: 180, operationScale: 1.0 }),
 			wholesaleTiers: [
-				{ x: 150, y: 142_000 },
-				{ x: 400, y: 132_000 },
-				{ x: 800, y: 120_000 }
+				{ x: 180, y: 178_000 },
+				{ x: 250, y: 160_000 },
+				{ x: 350, y: 144_000 },
+				{ x: 500, y: 130_000 },
+				{ x: 690, y: 119_000 },
+				{ x: 970, y: 110_000 }
 			],
 			demandSamples: [
 				{ x: 239_000, y: 840 },
@@ -609,8 +645,12 @@ function buildEcommercePreset(): FinancialScenarioInput {
 			expectedQuantity: 440,
 			adjustments: defaultProductAdjustments({ importCycleDays: 10, batchQuantity: 150, operationScale: 1.0 }),
 			wholesaleTiers: [
-				{ x: 100, y: 102_000 },
-				{ x: 500, y: 90_000 }
+				{ x: 150, y: 128_500 },
+				{ x: 210, y: 114_900 },
+				{ x: 290, y: 103_700 },
+				{ x: 410, y: 93_700 },
+				{ x: 570, y: 85_500 },
+				{ x: 790, y: 78_700 }
 			],
 			demandSamples: [
 				{ x: 195_000, y: 530 },
@@ -640,8 +680,12 @@ function buildEcommercePreset(): FinancialScenarioInput {
 			expectedQuantity: 420,
 			adjustments: defaultProductAdjustments({ importCycleDays: 12, batchQuantity: 140, operationScale: 1.0 }),
 			wholesaleTiers: [
-				{ x: 100, y: 58_000 },
-				{ x: 500, y: 49_000 }
+				{ x: 140, y: 71_100 },
+				{ x: 200, y: 63_300 },
+				{ x: 270, y: 57_700 },
+				{ x: 390, y: 51_800 },
+				{ x: 540, y: 47_500 },
+				{ x: 760, y: 43_700 }
 			],
 			demandSamples: [
 				{ x: 125_000, y: 510 },
@@ -671,8 +715,12 @@ function buildEcommercePreset(): FinancialScenarioInput {
 			expectedQuantity: 380,
 			adjustments: defaultProductAdjustments({ importCycleDays: 10, batchQuantity: 120, operationScale: 1.0 }),
 			wholesaleTiers: [
-				{ x: 100, y: 80_000 },
-				{ x: 400, y: 71_000 }
+				{ x: 120, y: 100_200 },
+				{ x: 170, y: 89_800 },
+				{ x: 240, y: 81_100 },
+				{ x: 340, y: 73_700 },
+				{ x: 480, y: 67_500 },
+				{ x: 680, y: 62_300 }
 			],
 			demandSamples: [
 				{ x: 159_000, y: 460 },
@@ -702,8 +750,12 @@ function buildEcommercePreset(): FinancialScenarioInput {
 			expectedQuantity: 340,
 			adjustments: defaultProductAdjustments({ importCycleDays: 12, batchQuantity: 100, operationScale: 1.0 }),
 			wholesaleTiers: [
-				{ x: 100, y: 120_000 },
-				{ x: 400, y: 108_000 }
+				{ x: 100, y: 155_000 },
+				{ x: 140, y: 140_000 },
+				{ x: 210, y: 125_000 },
+				{ x: 300, y: 114_000 },
+				{ x: 430, y: 105_000 },
+				{ x: 610, y: 97_000 }
 			],
 			demandSamples: [
 				{ x: 225_000, y: 410 },
