@@ -68,6 +68,27 @@
 {:else}
 	<!-- TRANG BÁO CÁO TÀI CHÍNH: TRUNG TÂM TÍNH TOÁN & PHÂN TÍCH SỐ LIỆU TOÀN CỬA HÀNG -->
 	<div class="space-y-4">
+		<!-- Chọn sản phẩm phân tích: dùng chung cho biểu đồ P(p) & D(p), giá tối ưu p* và Tab 5 -->
+		<Card class="border shadow-none">
+			<CardContent class="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-5 py-3">
+				<label for="report-product-switcher" class="text-xs font-medium text-muted-foreground">
+					Sản phẩm phân tích:
+				</label>
+				<select
+					id="report-product-switcher"
+					bind:value={scenario.selectedProductId}
+					class="h-8 rounded-md border border-input bg-card px-2.5 text-xs font-semibold text-foreground"
+				>
+					{#each scenario.products as p (p.id)}
+						<option value={p.id}>{p.sku} — {p.name}</option>
+					{/each}
+				</select>
+				<span class="text-[11px] text-muted-foreground">
+					Áp dụng cho biểu đồ P(p) &amp; D(p), giá tối ưu p* và Tab 5 · Các số liệu khác tính cho toàn cửa hàng
+				</span>
+			</CardContent>
+		</Card>
+
 		<!-- 1. KPI Kết quả kinh doanh dự kiến -->
 		<SummaryCards {scenario} {analysis} />
 

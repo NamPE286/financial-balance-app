@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
-	import { Label } from '#lib/components/ui/label/index.js';
 	import {
 		Table,
 		TableBody,
@@ -51,21 +50,6 @@
 	</p>
 {:else}
 	<div class="space-y-4">
-		<Card class="border shadow-none">
-			<CardContent class="flex flex-wrap items-center gap-3 px-5 py-3.5">
-				<Label for="report-product-switcher" class="text-xs text-muted-foreground">Sản phẩm phân tích:</Label>
-				<select
-					id="report-product-switcher"
-					bind:value={scenario.selectedProductId}
-					class="h-8 rounded-md border border-input bg-card px-2.5 text-xs font-semibold text-foreground"
-				>
-					{#each scenario.products as p (p.id)}
-						<option value={p.id}>{p.sku} — {p.name}</option>
-					{/each}
-				</select>
-			</CardContent>
-		</Card>
-
 		<!-- 4 chỉ số tài chính của riêng sản phẩm -->
 		<Card class="border shadow-none">
 			<CardContent class="p-0">
