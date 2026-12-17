@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card } from '#lib/components/ui/card/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -14,9 +13,8 @@
 		TableRow
 	} from '#lib/components/ui/table/index.js';
 	import {
-		buildDemandModel,
+		cleanKnots,
 		createProductItem,
-		formatQuantity,
 		type FinancialScenarioInput,
 		type ProductItem
 	} from '#lib/finance';
@@ -29,13 +27,9 @@
 
 	let { scenario = $bindable(), onOpenProductDetail }: Props = $props();
 
-	/** Sản phẩm có ≥ 2 mốc bán hàng → sản lượng tự nội suy Spline D(p) (khóa bật) */
-	function hasDemandSpline(prod: ProductItem): boolean {
-		return buildDemandModel(prod).spline !== null;
-	}
-
-	function splineQuantity(prod: ProductItem): number {
-		return Math.round(buildDemandModel(prod).quantityAtPrice(prod.price));
+	/** Có ≥ 2 mốc khảo sát giá → sản lượng được hệ thống tự xác định (chỉ hiện ở Báo cáo) */
+	function usesPriceSurvey(prod: ProductItem): boolean {
+		return new Set(cleanKnots(prod.demandSamples).map((k) => k.x)).size >= 2;
 	}
 
 	let searchQuery = $state('');
@@ -152,9 +146,6 @@
 		>
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				<h2 class="text-xs font-semibold text-foreground">Thêm sản phẩm mới</h2>
-				<span class="text-[11px] text-muted-foreground">
-					Sau khi lưu, bấm vào tên sản phẩm để quản lý phiếu nhập kho, chi phí riêng và phân tích
-				</span>
 			</div>
 
 			<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-7">
@@ -307,11 +298,11 @@
 				<TableRow>
 					<TableHead class="w-14 px-3 text-xs">Bán</TableHead>
 					<TableHead class="min-w-56 px-3 text-xs">Sản phẩm (SKU · Loại)</TableHead>
-					<TableHead class="w-32 px-3 text-xs">Giá bán p (₫)</TableHead>
-					<TableHead class="w-32 px-3 text-xs">Giá vốn c (₫)</TableHead>
-					<TableHead class="w-24 px-3 text-xs">Tồn đầu</TableHead>
-					<TableHead class="w-28 px-3 text-xs">Bán dự kiến</TableHead>
-					<TableHead class="w-28 px-3 text-xs">Lượt nhập</TableHead>
+					<TableHead class="w-32 px-3 text-xs">Giá bán (₫)</TableHead>
+					<TableHead class="w-32 px-3 text-xs">Giá vốn (₫)</TableHead>
+					<TableHead class="w-24 px-3 text-xs">Tồn đầu kỳ</TableHead>
+					<TableHead class="w-32 px-3 text-xs">Bán dự kiến / tháng</TableHead>
+					<TableHead class="w-24 px-3 text-xs">Phiếu nhập</TableHead>
 					<TableHead class="w-32 px-3 text-right text-xs">Thao tác</TableHead>
 				</TableRow>
 			</TableHeader>
@@ -344,9 +335,6 @@
 										<span class="font-mono">{prod.sku}</span>
 										<span>·</span>
 										<span>{prod.category}</span>
-										{#if hasDemandSpline(prod)}
-											<Badge variant="secondary" class="h-4 px-1 text-[10px]">Spline D(p)</Badge>
-										{/if}
 									</div>
 								</div>
 							</div>
@@ -389,30 +377,30 @@
 						</TableCell>
 
 						<TableCell class="px-3">
-							<Input
-								type="number"
-								inputmode="numeric"
-								aria-label={`Sản lượng bán dự kiến ${prod.name}`}
-								min="0"
-								step="1"
-								disabled={hasDemandSpline(prod)}
-								title={hasDemandSpline(prod) ? 'Sản lượng được nội suy spline từ mốc bán hàng D(p)' : undefined}
-								value={hasDemandSpline(prod) ? splineQuantity(prod) : prod.expectedQuantity}
-								oninput={(e) => {
-									const v = Number((e.currentTarget as HTMLInputElement).value);
-									if (Number.isFinite(v)) prod.expectedQuantity = v;
-								}}
-								class="h-8 min-w-20 tabular-nums text-xs"
-							/>
+							{#if usesPriceSurvey(prod)}
+								<button
+									type="button"
+									onclick={() => onOpenProductDetail(prod.id)}
+									class="inline-flex h-8 items-center rounded-md border border-dashed px-2.5 text-[11px] text-muted-foreground hover:border-primary hover:text-primary"
+									title="Sản lượng được xác định từ bảng khảo sát giá của sản phẩm"
+								>
+									Theo khảo sát giá
+								</button>
+							{:else}
+								<Input
+									type="number"
+									inputmode="numeric"
+									aria-label={`Sản lượng bán dự kiến ${prod.name}`}
+									min="0"
+									step="1"
+									bind:value={prod.expectedQuantity}
+									class="h-8 min-w-20 tabular-nums text-xs"
+								/>
+							{/if}
 						</TableCell>
 
 						<TableCell class="px-3 text-xs text-muted-foreground">
-							<span class="tabular-nums font-medium text-foreground">{prod.importBatches.length}</span> lượt
-							{#if prod.importBatches.length > 0}
-								<div class="text-[10px]">
-									+{formatQuantity(prod.importBatches.reduce((s, b) => s + b.quantity, 0))} sp
-								</div>
-							{/if}
+							<span class="tabular-nums font-medium text-foreground">{prod.importBatches.length}</span> phiếu
 						</TableCell>
 
 						<TableCell class="px-3 text-right">

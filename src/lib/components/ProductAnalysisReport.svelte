@@ -1,30 +1,25 @@
 <script lang="ts">
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import ChartCanvas from './charts/ChartCanvas.svelte';
+	import ReportChartCard from './charts/ReportChartCard.svelte';
 	import {
-		Table,
-		TableBody,
-		TableCell,
-		TableHead,
-		TableHeader,
-		TableRow
-	} from '#lib/components/ui/table/index.js';
-	import BreakEvenChart from './BreakEvenChart.svelte';
-	import SplinePlotCard from './SplinePlotCard.svelte';
+		convergenceChart,
+		evaluateSpline,
+		importTrendChart,
+		priceProfitChart,
+		splineChart
+	} from './charts/report-charts.js';
 	import {
+		formatCompactVND,
 		formatPercent,
 		formatQuantity,
-		formatScientific,
 		formatVND,
 		type FinancialAnalysisResult,
 		type FinancialScenarioInput
 	} from '#lib/finance';
-	import { TrendingDown, TrendingUp } from '@lucide/svelte';
+	import { Check, Sparkles, TrendingDown, TrendingUp } from '@lucide/svelte';
 
-	/**
-	 * Phân tích Phương pháp tính cho từng sản phẩm — CHỈ hiển thị trong trang Báo cáo tài chính
-	 * (các trang nhập liệu không chứa số liệu tính toán hay biểu đồ).
-	 */
+	/** Tab "Giá bán & Sản phẩm" của trang Báo cáo — chỉ hiển thị kết quả tính, không có ô nhập liệu */
 	interface Props {
 		scenario: FinancialScenarioInput;
 		analysis: FinancialAnalysisResult;
@@ -39,260 +34,299 @@
 	let productEval = $derived(
 		product ? (analysis.productResults.find((r) => r.id === product.id) ?? null) : null
 	);
-	let productCostCount = $derived(
-		product ? scenario.costItems.filter((c) => c.productId === product.id).length : 0
+	let suggestedPrice = $derived(
+		analysis.priceBreakEven.optimalPrice !== null
+			? Math.round(analysis.priceBreakEven.optimalPrice / 1000) * 1000
+			: null
 	);
+	let costMarker = $derived.by(() => {
+		const s = productEval?.costSpline;
+		if (!s || !product?.adjustments.enabled) return null;
+		const q = product.adjustments.batchQuantity;
+		if (q < s.domain[0] || q > s.domain[1]) return null;
+		return { x: q, y: evaluateSpline(s, q) };
+	});
 </script>
 
 {#if !product || !productEval}
 	<p class="rounded-lg border border-dashed p-8 text-center text-xs text-muted-foreground">
-		Chưa có sản phẩm để phân tích. Hãy nhập sản phẩm hoặc nạp dữ liệu mẫu.
+		Chưa có sản phẩm để phân tích.
 	</p>
 {:else}
 	<div class="space-y-4">
-		<!-- 4 chỉ số tài chính của riêng sản phẩm -->
-		<Card class="border shadow-none">
-			<CardContent class="p-0">
-				<div class="grid divide-y sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-4 xl:divide-x">
-					<div class="p-4">
-						<div class="text-xs text-muted-foreground">Doanh thu dự kiến (Rᵢ)</div>
-						<div class="mt-1 tabular-nums text-lg font-bold text-primary">
-							{formatVND(productEval.revenue)}
-						</div>
-						<div class="text-[11px] text-muted-foreground">
-							Chiếm {formatPercent(productEval.revenueSharePercent)} tổng DT cửa hàng
-						</div>
-					</div>
-					<div class="p-4">
-						<div class="text-xs text-muted-foreground">Giá vốn hàng bán (COGS)</div>
-						<div class="mt-1 tabular-nums text-lg font-bold">
-							{formatVND(productEval.cogs)}
-						</div>
-						<div class="text-[11px] text-muted-foreground">
-							Đơn giá vốn hiệu dụng: {formatVND(productEval.effectiveUnitCost)}/sp
-						</div>
-					</div>
-					<div class="p-4">
-						<div class="text-xs text-muted-foreground">Chi phí trực tiếp của SP</div>
-						<div class="mt-1 tabular-nums text-lg font-bold">
-							{formatVND(productEval.directExpenses)}
-						</div>
-						<div class="text-[11px] text-muted-foreground">
-							Gồm phí VC lô nhập + {productCostCount} phiếu chi riêng
-						</div>
-					</div>
-					<div class="p-4">
-						<div class="text-xs text-muted-foreground">Đóng góp ròng · Hòa vốn xᵢ*</div>
-						<div
-							class={`mt-1 tabular-nums text-lg font-bold ${
-								productEval.netContribution >= 0 ? 'text-profit' : 'text-loss'
-							}`}
-						>
-							{formatVND(productEval.netContribution)}
-						</div>
-						<div class="text-[11px] text-muted-foreground">
-							Biên lãi gộp {formatPercent(productEval.grossMarginPercent)} · xᵢ* =
-							{productEval.breakEvenQuantity !== null
-								? `${formatQuantity(Math.ceil(productEval.breakEvenQuantity))} sp`
-								: '—'}
-						</div>
-					</div>
-				</div>
-			</CardContent>
-		</Card>
+		<!-- Chọn sản phẩm & hành động -->
+		<div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3">
+			<div class="flex flex-wrap items-center gap-2">
+				<label for="report-product-switcher" class="text-xs font-medium text-muted-foreground">
+					Sản phẩm
+				</label>
+				<select
+					id="report-product-switcher"
+					bind:value={scenario.selectedProductId}
+					class="h-8 min-w-64 rounded-md border border-input bg-card px-2.5 text-xs font-semibold text-foreground"
+				>
+					{#each scenario.products as p (p.id)}
+						<option value={p.id}>{p.name} · {p.sku}</option>
+					{/each}
+				</select>
+				<span class="text-xs text-muted-foreground">
+					Giá đang bán <strong class="tabular-nums text-foreground">{formatVND(product.price)}</strong>
+				</span>
+			</div>
 
-		<!-- Dự báo xu hướng giá vốn nhập từ các lượt nhập hàng (Bình phương tối thiểu) -->
-		<Card class="border shadow-none">
-			<CardHeader class="border-b px-5 py-3.5">
-				<CardTitle class="text-sm font-semibold">
-					1. Dự báo xu hướng đơn giá nhập (Bình phương tối thiểu trên chuỗi phiếu nhập)
-				</CardTitle>
-				<CardDescription class="text-xs">
-					Khớp đường thẳng hồi quy theo thứ tự các lượt nhập hàng để dự báo đơn giá nhập lô kế tiếp
-				</CardDescription>
-			</CardHeader>
-			<CardContent class="grid gap-4 p-5 sm:grid-cols-3 text-xs">
-				<div class="rounded-lg border bg-muted/30 p-3.5">
-					<div class="text-[11px] text-muted-foreground">Giá vốn BQ gia quyền hiện tại</div>
-					<div class="mt-1 tabular-nums text-base font-bold">
-						{formatVND(productEval.inventory.weightedAverageUnitCost)}/sp
-					</div>
-				</div>
-				<div class="rounded-lg border bg-muted/30 p-3.5">
-					<div class="text-[11px] text-muted-foreground">Dự báo đơn giá nhập lô kế tiếp</div>
-					<div class="mt-1 flex items-center gap-1.5 tabular-nums text-base font-bold">
-						{#if productEval.inventory.predictedNextImportCost !== null}
-							<span>{formatVND(productEval.inventory.predictedNextImportCost)}/sp</span>
-							{#if (productEval.inventory.importCostSlope ?? 0) > 0}
-								<TrendingUp class="size-4 text-loss" aria-hidden="true" />
-							{:else if (productEval.inventory.importCostSlope ?? 0) < 0}
-								<TrendingDown class="size-4 text-profit" aria-hidden="true" />
-							{/if}
-						{:else}
-							<span class="text-xs font-normal text-muted-foreground">Cần ≥ 2 lượt nhập hàng</span>
-						{/if}
-					</div>
-				</div>
-				<div class="rounded-lg border bg-muted/30 p-3.5">
-					<div class="text-[11px] text-muted-foreground">Hệ số góc xu hướng (độ dốc)</div>
-					<div class="mt-1 tabular-nums text-base font-bold">
-						{#if productEval.inventory.importCostSlope !== null}
-							{productEval.inventory.importCostSlope >= 0 ? '+' : ''}{formatVND(
-								productEval.inventory.importCostSlope
-							)}/lượt
-						{:else}
-							—
-						{/if}
-					</div>
-				</div>
-			</CardContent>
-		</Card>
-
-		<!-- Nội suy Spline (luôn bật) cho hàm sản lượng D(p) và hàm giá vốn c(Q) -->
-		<div class="grid items-start gap-4 lg:grid-cols-2">
-			<SplinePlotCard
-				title="2. Hàm sản lượng x = D(p) & doanh thu R(p) = p·D(p)"
-				description="Nội suy Natural Cubic Spline qua các mốc bán hàng (giá bán → sản lượng/tháng)"
-				knots={product.demandSamples}
-				summary={productEval.demandSpline}
-				marker={productEval.demandSpline
-					? {
-							x: product.price,
-							y: productEval.effectiveQuantity,
-							label: `D(${formatVND(product.price)}) = ${formatQuantity(productEval.effectiveQuantity)} sp`
-						}
-					: null}
-				emptyNote={productEval.demandNote ??
-					'Chưa đủ 2 mốc bán hàng (nhập ở trang Thông tin sản phẩm → tab Mốc nội suy): đang dùng sản lượng dự kiến nhập tay.'}
-				formatX={formatVND}
-			/>
-
-			<SplinePlotCard
-				title="3. Hàm giá vốn c(Q) theo quy mô lô nhập"
-				description="Nội suy Natural Cubic Spline qua các mốc chiết khấu nhập (số lượng lô → đơn giá nhập)"
-				knots={product.wholesaleTiers}
-				summary={productEval.costSpline}
-				marker={null}
-				emptyNote={`Chưa đủ 2 mốc giá vốn: đang dùng giá vốn bình quân gia quyền từ tồn đầu & phiếu nhập (${formatVND(
-					productEval.inventory.weightedAverageUnitCost
-				)}/sp).`}
-				formatX={formatQuantity}
-			/>
+			{#if suggestedPrice !== null}
+				{#if Math.abs(suggestedPrice - product.price) < 500}
+					<span class="inline-flex items-center gap-1.5 text-xs font-medium text-profit">
+						<Check class="size-3.5" aria-hidden="true" />
+						Đang bán ở mức giá tốt nhất
+					</span>
+				{:else}
+					<Button type="button" size="sm" onclick={() => onApplyOptimalPrice(suggestedPrice!)}>
+						<Sparkles class="size-3.5" aria-hidden="true" />
+						Áp dụng giá đề xuất {formatVND(suggestedPrice)}
+					</Button>
+				{/if}
+			{/if}
 		</div>
 
-		<!-- Biểu đồ P(p) & D(p) + Bảng so sánh nghiệm giá hòa vốn -->
-		{#if productEval.demandSpline}
-			<BreakEvenChart {scenario} {analysis} mode="price" {onApplyOptimalPrice} />
+		<!-- KPI của sản phẩm -->
+		<div class="grid gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-2 xl:grid-cols-4">
+			<div class="bg-card p-4">
+				<div class="text-xs text-muted-foreground">Doanh thu / tháng</div>
+				<div class="mt-1 tabular-nums text-lg font-bold">{formatVND(productEval.revenue)}</div>
+				<div class="text-[11px] text-muted-foreground">
+					{formatQuantity(Math.round(productEval.effectiveQuantity))} sp · {formatPercent(productEval.revenueSharePercent)} doanh thu cửa hàng
+				</div>
+			</div>
+			<div class="bg-card p-4">
+				<div class="text-xs text-muted-foreground">Giá vốn hàng bán</div>
+				<div class="mt-1 tabular-nums text-lg font-bold">{formatVND(productEval.cogs)}</div>
+				<div class="text-[11px] text-muted-foreground">
+					{formatVND(productEval.effectiveUnitCost)} / sp
+				</div>
+			</div>
+			<div class="bg-card p-4">
+				<div class="text-xs text-muted-foreground">Chi phí riêng</div>
+				<div class="mt-1 tabular-nums text-lg font-bold">{formatVND(productEval.directExpenses)}</div>
+				<div class="text-[11px] text-muted-foreground">Vận chuyển lô nhập + phiếu chi riêng</div>
+			</div>
+			<div class="bg-card p-4">
+				<div class="text-xs text-muted-foreground">Lãi đóng góp</div>
+				<div
+					class={`mt-1 tabular-nums text-lg font-bold ${productEval.netContribution >= 0 ? 'text-profit' : 'text-loss'}`}
+				>
+					{formatVND(productEval.netContribution)}
+				</div>
+				<div class="text-[11px] text-muted-foreground">
+					Biên lãi gộp {formatPercent(productEval.grossMarginPercent)} · hòa vốn khi bán
+					{productEval.breakEvenQuantity !== null
+						? `${formatQuantity(Math.ceil(productEval.breakEvenQuantity))} sp`
+						: '—'}
+				</div>
+			</div>
+		</div>
 
-			{#if analysis.priceBreakEven.comparisons.length > 0}
-				{@const firstPriceComp = analysis.priceBreakEven.comparisons[0]}
-				<Card class="border shadow-none">
-					<CardHeader class="border-b px-5 py-3.5">
-						<CardTitle class="text-sm font-semibold">
-							4. Kiểm chứng giải PT phi tuyến theo giá bán P(p) = 0
-						</CardTitle>
-						<CardDescription class="text-xs">
-							So sánh tốc độ hội tụ tìm ngưỡng giá hòa vốn cho {product.name}
-						</CardDescription>
-					</CardHeader>
-					<CardContent class="p-0">
-						<div class="overflow-x-auto">
-							<Table>
-								<TableHeader class="bg-muted/70">
-									<TableRow>
-										<TableHead class="px-4 text-xs">Phương pháp</TableHead>
-										<TableHead class="px-4 text-right text-xs">Nghiệm giá p*</TableHead>
-										<TableHead class="px-4 text-right text-xs">Số bước lặp</TableHead>
-										<TableHead class="px-4 text-right text-xs">|P(p*)|</TableHead>
-										<TableHead class="px-4 text-right text-xs">Trạng thái</TableHead>
-									</TableRow>
-								</TableHeader>
-								<TableBody>
-									{#each [
-										{ label: 'Chia đôi (Bisection)', r: firstPriceComp.bisection },
-										{ label: 'Dây cung (Secant)', r: firstPriceComp.secant },
-										{ label: 'Newton-Raphson', r: firstPriceComp.newton }
-									] as row (row.label)}
-										<TableRow>
-											<TableCell class="px-4 text-xs font-medium">{row.label}</TableCell>
-											<TableCell class="px-4 text-right font-mono text-xs">
-												{row.r.root !== null ? formatVND(row.r.root) : '—'}
-											</TableCell>
-											<TableCell class="px-4 text-right font-mono text-xs">{row.r.iterations}</TableCell>
-											<TableCell class="px-4 text-right font-mono text-xs">
-												{row.r.fx !== null ? formatScientific(Math.abs(row.r.fx)) : '—'}
-											</TableCell>
-											<TableCell class="px-4 text-right">
-												<Badge variant={row.r.converged ? 'secondary' : 'destructive'}>
-													{row.r.converged ? 'Hội tụ' : 'Chưa hội tụ'}
-												</Badge>
-											</TableCell>
-										</TableRow>
-									{/each}
-								</TableBody>
-							</Table>
-						</div>
-					</CardContent>
-				</Card>
-			{/if}
+		<!-- Lợi nhuận theo giá bán -->
+		{#if productEval.demandSpline && analysis.priceBreakEven.enabled}
+			<ReportChartCard
+				title="Lợi nhuận theo giá bán"
+			>
+				<ChartCanvas
+					class="h-80"
+					label="Biểu đồ lợi nhuận và sức mua theo giá bán"
+					build={(t) => priceProfitChart(analysis, product.price, product.demandSamples, t)}
+				/>
+				{#snippet footer()}
+					<div class="flex flex-wrap gap-x-6 gap-y-1">
+						{#if analysis.priceBreakEven.profitableRange}
+							<span>
+								Có lãi khi giá trong khoảng
+								<strong class="text-foreground">
+									{formatVND(analysis.priceBreakEven.profitableRange[0])} – {formatVND(
+										analysis.priceBreakEven.profitableRange[1]
+									)}
+								</strong>
+							</span>
+						{/if}
+						{#if analysis.priceBreakEven.optimalPrice !== null && analysis.priceBreakEven.maxProfit !== null}
+							<span>
+								Giá tốt nhất
+								<strong class="text-foreground">{formatVND(analysis.priceBreakEven.optimalPrice)}</strong>
+								→ bán ~{formatQuantity(Math.round(analysis.priceBreakEven.optimalQuantity ?? 0))} sp, lợi nhuận cửa hàng
+								<strong class="text-profit">{formatVND(analysis.priceBreakEven.maxProfit)}</strong>
+								<span class="text-muted-foreground">
+									({analysis.priceBreakEven.maxProfit - analysis.profit >= 0 ? '+' : ''}{formatCompactVND(
+										analysis.priceBreakEven.maxProfit - analysis.profit
+									)} so với hiện tại)
+								</span>
+							</span>
+						{/if}
+					</div>
+				{/snippet}
+			</ReportChartCard>
+		{:else}
+			<div class="rounded-xl border border-dashed bg-card p-6 text-center text-xs text-muted-foreground">
+				Chưa có khảo sát giá cho sản phẩm này.
+			</div>
 		{/if}
 
-		<!-- 5. Biên độ sai số tự động tính toán & Sai số truyền lan của riêng sản phẩm -->
-		<Card class="border shadow-none">
-			<CardHeader class="border-b px-5 py-3.5">
-				<CardTitle class="text-sm font-semibold">
-					5. Biên độ sai số tự tính toán & Sai số truyền lan cho {product.name}
-				</CardTitle>
-				<CardDescription class="text-xs">
-					Tự động suy ra từ hệ số biến thiên (CV) của chuỗi phiếu nhập & sai số bỏ-1-mốc (LOO) của spline D(p)
-				</CardDescription>
-			</CardHeader>
-			<CardContent class="space-y-4 p-5 text-xs">
-				<div class="grid gap-3 sm:grid-cols-3">
-					<div class="rounded-lg border bg-muted/30 p-3">
-						<div class="text-[11px] text-muted-foreground">Biên sai số giá bán Δpᵢ</div>
-						<div class="mt-0.5 font-mono text-base font-bold">
-							±{productEval.uncertainty.pricePercent.toFixed(2)}%
-						</div>
-						<div class="mt-0.5 text-[10px] text-muted-foreground">
-							{productEval.uncertainty.priceSource}
-						</div>
-					</div>
-					<div class="rounded-lg border bg-muted/30 p-3">
-						<div class="text-[11px] text-muted-foreground">Biên sai số sản lượng Δxᵢ</div>
-						<div class="mt-0.5 font-mono text-base font-bold">
-							±{productEval.uncertainty.quantityPercent.toFixed(2)}%
-						</div>
-						<div class="mt-0.5 text-[10px] text-muted-foreground">
-							{productEval.uncertainty.quantitySource}
-						</div>
-					</div>
-					<div class="rounded-lg border bg-muted/30 p-3">
-						<div class="text-[11px] text-muted-foreground">Biên sai số giá vốn Δcᵢ</div>
-						<div class="mt-0.5 font-mono text-base font-bold">
-							±{productEval.uncertainty.unitCostPercent.toFixed(2)}%
-						</div>
-						<div class="mt-0.5 text-[10px] text-muted-foreground">
-							{productEval.uncertainty.unitCostSource}
-						</div>
-					</div>
-				</div>
+		<div class="grid items-start gap-4 lg:grid-cols-2">
+			<ReportChartCard
+				title="Sức mua theo giá bán"
+			>
+				{#if productEval.demandSpline}
+					{@const ds = productEval.demandSpline}
+					<ChartCanvas
+						class="h-64"
+						label="Đồ thị nội suy spline sức mua theo giá bán"
+						build={(t) =>
+							splineChart(
+								{
+									summary: ds,
+									knots: product.demandSamples,
+									marker: { x: product.price, y: productEval.effectiveQuantity },
+									markerLabel: 'Giá đang bán',
+									curveLabel: 'Đường spline',
+									xTitle: 'Giá bán (₫)',
+									yTitle: 'Bán được (sp/tháng)',
+									formatX: formatCompactVND,
+									formatY: (v) => formatQuantity(Math.round(v)),
+									color: 'violet'
+								},
+								t
+							)}
+					/>
+				{:else}
+					<p class="py-10 text-center text-xs text-muted-foreground">
+						Chưa có khảo sát giá.
+					</p>
+				{/if}
+				{#snippet footer()}
+					{#if productEval.demandSpline?.leaveOneOut}
+						Sai số kiểm chứng TB
+						<strong class="text-foreground">{productEval.demandSpline.leaveOneOut.meanPercent.toFixed(2)}%</strong>
+						· lớn nhất {productEval.demandSpline.leaveOneOut.maxPercent.toFixed(2)}%
+					{:else}
+						—
+					{/if}
+				{/snippet}
+			</ReportChartCard>
 
-				<div class="grid gap-3 sm:grid-cols-2">
-					<div class="rounded-md border p-3">
-						<div class="text-[11px] text-muted-foreground">Sai số đóng góp ròng (Worst-case)</div>
-						<div class="mt-0.5 font-mono text-sm font-semibold">
-							±{formatVND(productEval.uncertainty.contributionError.maxAbsoluteError)}
-						</div>
+			<ReportChartCard
+				title="Giá nhập theo cỡ lô"
+			>
+				{#if productEval.costSpline}
+					{@const cs = productEval.costSpline}
+					<ChartCanvas
+						class="h-64"
+						label="Đồ thị nội suy spline đơn giá nhập theo cỡ lô"
+						build={(t) =>
+							splineChart(
+								{
+									summary: cs,
+									knots: product.wholesaleTiers,
+									marker: costMarker,
+									markerLabel: 'Cỡ lô đang dùng',
+									curveLabel: 'Đường spline',
+									xTitle: 'Số lượng mỗi lô (sp)',
+									yTitle: 'Đơn giá nhập (₫)',
+									formatX: (v) => formatQuantity(Math.round(v)),
+									formatY: formatCompactVND,
+									color: 'orange'
+								},
+								t
+							)}
+					/>
+				{:else}
+					<p class="py-10 text-center text-xs text-muted-foreground">
+						Chưa có bảng giá sỉ.
+					</p>
+				{/if}
+				{#snippet footer()}
+					{#if productEval.costSpline?.leaveOneOut}
+						Sai số kiểm chứng TB
+						<strong class="text-foreground">{productEval.costSpline.leaveOneOut.meanPercent.toFixed(2)}%</strong>
+					{:else}
+						—
+					{/if}
+				{/snippet}
+			</ReportChartCard>
+
+			<ReportChartCard
+				class={analysis.priceBreakEven.comparisons.length > 0 ? '' : 'lg:col-span-2'}
+				title="Xu hướng giá nhập"
+			>
+				{#if product.importBatches.length >= 2}
+					<ChartCanvas
+						class="h-64"
+						label="Biểu đồ xu hướng đơn giá nhập theo lô"
+						build={(t) =>
+							importTrendChart(
+								product.importBatches.map((b) => ({ unitCost: b.unitCost })),
+								productEval.inventory.importCostSlope,
+								productEval.inventory.predictedNextImportCost,
+								t
+							)}
+					/>
+				{:else}
+					<p class="py-10 text-center text-xs text-muted-foreground">Chưa đủ phiếu nhập.</p>
+				{/if}
+				{#snippet footer()}
+					{#if productEval.inventory.predictedNextImportCost !== null}
+						<span class="inline-flex flex-wrap items-center gap-1.5">
+							Dự báo lô tới
+							<strong class="text-foreground">{formatVND(productEval.inventory.predictedNextImportCost)}/sp</strong>
+							{#if (productEval.inventory.importCostSlope ?? 0) > 0}
+								<TrendingUp class="size-3.5 text-loss" aria-hidden="true" />
+								<span>tăng ~{formatVND(productEval.inventory.importCostSlope ?? 0)} mỗi lô</span>
+							{:else if (productEval.inventory.importCostSlope ?? 0) < 0}
+								<TrendingDown class="size-3.5 text-profit" aria-hidden="true" />
+								<span>giảm ~{formatVND(Math.abs(productEval.inventory.importCostSlope ?? 0))} mỗi lô</span>
+							{/if}
+						</span>
+					{:else}
+						Giá vốn bình quân hiện tại {formatVND(productEval.inventory.weightedAverageUnitCost)}/sp.
+					{/if}
+				{/snippet}
+			</ReportChartCard>
+
+			{#if analysis.priceBreakEven.comparisons.length > 0}
+				{@const cmp = analysis.priceBreakEven.comparisons[0]}
+				<ReportChartCard
+					title="Hội tụ khi tìm giá hòa vốn"
+				>
+					<ChartCanvas
+						class="h-64"
+						label="Biểu đồ tốc độ hội tụ khi tìm giá hòa vốn"
+						build={(t) => convergenceChart(cmp, t)}
+					/>
+					{#snippet footer()}
+						Nghiệm giá hòa vốn
+						<strong class="text-foreground">{cmp.newton.root !== null ? formatVND(cmp.newton.root) : '—'}</strong>:
+						Newton cần {cmp.newton.iterations} bước, Dây cung {cmp.secant.iterations} bước, Chia đôi {cmp.bisection.iterations} bước.
+					{/snippet}
+				</ReportChartCard>
+			{/if}
+		</div>
+
+		<!-- Độ tin cậy của kết quả -->
+		<ReportChartCard
+			title="Biên sai số"
+		>
+			<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+				{#each [
+					{ label: 'Giá bán', value: `±${productEval.uncertainty.pricePercent.toFixed(1)}%` },
+					{ label: 'Sản lượng', value: `±${productEval.uncertainty.quantityPercent.toFixed(1)}%` },
+					{ label: 'Giá vốn', value: `±${productEval.uncertainty.unitCostPercent.toFixed(1)}%` },
+					{ label: 'Lãi đóng góp (thống kê)', value: `±${formatCompactVND(productEval.uncertainty.contributionError.rssAbsoluteError)}` },
+					{ label: 'Lãi đóng góp (tệ nhất)', value: `±${formatCompactVND(productEval.uncertainty.contributionError.maxAbsoluteError)}` }
+				] as tile (tile.label)}
+					<div class="rounded-lg border bg-muted/30 p-3">
+						<div class="text-[11px] text-muted-foreground">{tile.label}</div>
+						<div class="mt-0.5 tabular-nums text-base font-bold">{tile.value}</div>
 					</div>
-					<div class="rounded-md border p-3">
-						<div class="text-[11px] text-muted-foreground">Sai số đóng góp ròng (RSS)</div>
-						<div class="mt-0.5 font-mono text-sm font-semibold">
-							±{formatVND(productEval.uncertainty.contributionError.rssAbsoluteError)}
-						</div>
-					</div>
-				</div>
-			</CardContent>
-		</Card>
+				{/each}
+			</div>
+		</ReportChartCard>
 	</div>
 {/if}

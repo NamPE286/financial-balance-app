@@ -164,9 +164,6 @@
 		>
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				<h2 class="text-xs font-semibold text-foreground">Tạo phiếu chi mới trong Sổ quỹ</h2>
-				<span class="text-[11px] text-muted-foreground">
-					Có thể chọn chi phí chung toàn cửa hàng hoặc gắn riêng cho 1 sản phẩm cụ thể
-				</span>
 			</div>
 
 			<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
@@ -247,7 +244,7 @@
 				<div class="flex flex-wrap items-center gap-4">
 					<label class="inline-flex items-center gap-2 text-xs text-muted-foreground">
 						<input type="checkbox" bind:checked={draftScale} class="accent-primary" />
-						Nhân hệ số quy mô S^0.85
+						Tăng theo quy mô kinh doanh
 					</label>
 					<Input
 						type="text"

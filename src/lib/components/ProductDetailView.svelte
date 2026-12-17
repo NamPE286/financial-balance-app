@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
+	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
@@ -18,10 +18,9 @@
 	import {
 		COST_BASIS_LABELS,
 		COST_GROUP_LABELS,
-		buildDemandModel,
+		cleanKnots,
 		createCostLedgerItem,
 		createImportBatch,
-		formatVND,
 		type CostBasisType,
 		type CostGroupCode,
 		type FinancialScenarioInput
@@ -69,8 +68,10 @@
 		scenario.products.find((p) => p.id === scenario.selectedProductId) ?? scenario.products[0] ?? null
 	);
 
-	// Chỉ dùng để khóa ô sản lượng khi đã có ≥ 2 mốc bán (sản lượng do spline D(p) quyết định)
-	let demandModel = $derived(product ? buildDemandModel(product) : null);
+	// Có ≥ 2 mốc khảo sát giá → sản lượng do hệ thống tự xác định (kết quả chỉ hiện ở Báo cáo)
+	let usesPriceSurvey = $derived(
+		product ? new Set(cleanKnots(product.demandSamples).map((k) => k.x)).size >= 2 : false
+	);
 
 	let productCostItems = $derived(
 		product ? scenario.costItems.filter((c) => c.productId === product.id) : []
@@ -166,7 +167,7 @@
 			<div class="space-y-1">
 				<h2 class="text-sm font-semibold">Chưa có sản phẩm nào để xem chi tiết</h2>
 				<p class="text-xs text-muted-foreground">
-					Hãy thêm sản phẩm mới ở Danh sách sản phẩm hoặc nạp bộ dữ liệu mẫu (Prefill).
+					Hãy thêm sản phẩm ở Danh sách sản phẩm hoặc dùng dữ liệu mẫu ở trang Tổng quan.
 				</p>
 			</div>
 			<Button type="button" size="sm" onclick={onBackToProducts}>
@@ -214,15 +215,17 @@
 		<!-- 4 Tab quản lý chuyên sâu cho sản phẩm -->
 		<Tabs value="info" class="w-full">
 			<TabsList class="flex h-auto w-full flex-wrap justify-start gap-1 rounded-lg border bg-card p-1">
-				<TabsTrigger value="info" class="text-xs">1. Thông tin cơ bản</TabsTrigger>
+				<TabsTrigger value="info" class="text-xs">Thông tin chung</TabsTrigger>
 				<TabsTrigger value="inventory" class="text-xs">
-					2. Kho & Nhập kho ({product.importBatches.length})
+					Nhập kho
+					<span class="ml-1 rounded bg-muted px-1.5 text-[10px] tabular-nums">{product.importBatches.length}</span>
 				</TabsTrigger>
 				<TabsTrigger value="costs" class="text-xs">
-					3. Chi phí sản phẩm ({productCostItems.length})
+					Chi phí riêng
+					<span class="ml-1 rounded bg-muted px-1.5 text-[10px] tabular-nums">{productCostItems.length}</span>
 				</TabsTrigger>
 				<TabsTrigger value="knots" class="text-xs">
-					4. Mốc nội suy ({product.demandSamples.length + product.wholesaleTiers.length})
+					Khảo sát giá & Bảng giá sỉ
 				</TabsTrigger>
 			</TabsList>
 
@@ -234,9 +237,6 @@
 						<div class="flex items-center justify-between gap-2">
 							<div>
 								<CardTitle class="text-sm font-semibold">Thông tin cơ bản & Chính sách bán</CardTitle>
-								<CardDescription class="text-xs">
-									Mọi thay đổi đồng bộ ngay với Danh sách sản phẩm và trang Báo cáo
-								</CardDescription>
 							</div>
 							<div class="flex items-center gap-2 text-xs">
 								<Label for="detail-active">Đang kinh doanh</Label>
@@ -258,7 +258,7 @@
 							<Input id="detail-cat" type="text" bind:value={product.category} class="mt-1.5 text-xs" />
 						</div>
 						<div>
-							<Label for="detail-price" class="text-xs">Giá bán pᵢ (VND/sp)</Label>
+							<Label for="detail-price" class="text-xs">Giá bán (₫/sp)</Label>
 							<Input
 								id="detail-price"
 								type="number"
@@ -270,7 +270,7 @@
 							/>
 						</div>
 						<div>
-							<Label for="detail-cost" class="text-xs">Giá vốn chuẩn / tồn đầu (VND/sp)</Label>
+							<Label for="detail-cost" class="text-xs">Giá vốn hàng tồn đầu kỳ (₫/sp)</Label>
 							<Input
 								id="detail-cost"
 								type="number"
@@ -282,28 +282,25 @@
 							/>
 						</div>
 						<div>
-							<Label for="detail-qty" class="text-xs">
-								Sản lượng bán dự kiến xᵢ (sp/tháng)
-								{#if demandModel?.spline}
-									<span class="text-primary">(nội suy spline D(p))</span>
-								{/if}
-							</Label>
-							<Input
-								id="detail-qty"
-								type="number"
-								inputmode="numeric"
-								min="0"
-								step="1"
-								disabled={!!demandModel?.spline}
-								value={demandModel?.spline
-									? Math.round(demandModel.quantityAtPrice(product.price))
-									: product.expectedQuantity}
-								oninput={(e) => {
-									const v = Number((e.currentTarget as HTMLInputElement).value);
-									if (Number.isFinite(v) && product) product.expectedQuantity = v;
-								}}
-								class="mt-1.5 tabular-nums text-xs"
-							/>
+							<Label for="detail-qty" class="text-xs">Sản lượng bán dự kiến (sp/tháng)</Label>
+							{#if usesPriceSurvey}
+								<p
+									id="detail-qty"
+									class="mt-1.5 flex h-9 items-center rounded-md border border-dashed px-3 text-xs text-muted-foreground"
+								>
+									Tự xác định từ bảng khảo sát giá
+								</p>
+							{:else}
+								<Input
+									id="detail-qty"
+									type="number"
+									inputmode="numeric"
+									min="0"
+									step="1"
+									bind:value={product.expectedQuantity}
+									class="mt-1.5 tabular-nums text-xs"
+								/>
+							{/if}
 						</div>
 					</CardContent>
 				</Card>
@@ -318,11 +315,8 @@
 								<Truck class="size-4 text-primary" aria-hidden="true" />
 								<div>
 									<CardTitle class="text-sm font-semibold">
-										Tồn kho & Các lượt nhập hàng · {product.name}
+										Tồn kho & phiếu nhập hàng
 									</CardTitle>
-									<CardDescription class="text-xs">
-										Quản lý tồn đầu kỳ và từng phiếu nhập lô để tính giá vốn bình quân gia quyền & dự báo tồn kho
-									</CardDescription>
 								</div>
 							</div>
 
@@ -342,7 +336,7 @@
 						<div class="grid gap-3 rounded-lg border bg-muted/35 p-3.5 text-xs sm:grid-cols-3">
 							<div>
 								<Label for="detail-opening-stock" class="text-[11px] text-muted-foreground">
-									Tồn đầu kỳ I₀ (sp)
+									Tồn đầu kỳ (sp)
 								</Label>
 								<Input
 									id="detail-opening-stock"
@@ -425,7 +419,7 @@
 						{/if}
 
 						<div class="overflow-x-auto rounded-lg border">
-							<Table class="min-w-[740px]">
+							<Table class="min-w-[640px]">
 								<TableHeader class="bg-muted/70">
 									<TableRow>
 										<TableHead class="w-24 px-3 text-xs">Mã phiếu</TableHead>
@@ -433,7 +427,6 @@
 										<TableHead class="w-28 px-3 text-xs">SL nhập</TableHead>
 										<TableHead class="w-32 px-3 text-xs">Đơn giá (₫)</TableHead>
 										<TableHead class="w-32 px-3 text-xs">Phí VC (₫)</TableHead>
-										<TableHead class="px-3 text-right text-xs">Thành tiền lô</TableHead>
 										<TableHead class="w-12 px-3 text-right"></TableHead>
 									</TableRow>
 								</TableHeader>
@@ -476,9 +469,6 @@
 													class="h-8 tabular-nums text-xs"
 												/>
 											</TableCell>
-											<TableCell class="px-3 text-right tabular-nums text-xs font-semibold">
-												{formatVND(batch.quantity * batch.unitCost + batch.shippingFee)}
-											</TableCell>
 											<TableCell class="px-3 text-right">
 												<Button
 													type="button"
@@ -493,7 +483,7 @@
 										</TableRow>
 									{:else}
 										<TableRow>
-											<TableCell colspan={7} class="py-6 text-center text-xs text-muted-foreground">
+											<TableCell colspan={6} class="py-6 text-center text-xs text-muted-foreground">
 												Sản phẩm chưa có lượt nhập kho nào. Bấm "+ Thêm lượt nhập kho" để tạo phiếu nhập.
 											</TableCell>
 										</TableRow>
@@ -514,11 +504,8 @@
 								<ReceiptText class="size-4 text-primary" aria-hidden="true" />
 								<div>
 									<CardTitle class="text-sm font-semibold">
-										Chi phí gắn riêng cho {product.name}
+										Chi phí riêng của sản phẩm
 									</CardTitle>
-									<CardDescription class="text-xs">
-										Ví dụ: bao bì riêng, quảng cáo riêng cho SP, hoa hồng CTV... (đồng bộ 2 chiều với Sổ quỹ)
-									</CardDescription>
 								</div>
 							</div>
 
@@ -677,27 +664,23 @@
 				</Card>
 			</TabsContent>
 
-			<!-- TAB 4: MỐC NỘI SUY SPLINE (THUẦN NHẬP LIỆU) -->
+			<!-- TAB 4: KHẢO SÁT GIÁ & BẢNG GIÁ SỈ (THUẦN NHẬP LIỆU) -->
 			<TabsContent value="knots" class="mt-4 space-y-4">
 				<div class="grid items-start gap-4 lg:grid-cols-2">
 					<SplineKnotsCard
-						title="Mốc bán hàng → hàm sản lượng x = D(p)"
-						description="Mỗi mốc: giá bán p và sản lượng bán được/tháng tại mức giá đó"
+						title="Khảo sát giá bán & sức mua"
 						bind:knots={product.demandSamples}
-						xLabel="Giá bán p (₫)"
-						yLabel="Sản lượng x (sp)"
-						emptyNote="Từ ≥ 2 mốc, sản lượng và doanh thu R(p) = p·D(p) được nội suy Spline tự động (khóa bật); ít hơn 2 mốc thì dùng sản lượng dự kiến nhập tay. Kết quả xem ở trang Báo cáo tài chính."
+						xLabel="Giá bán (₫)"
+						yLabel="Bán được (sp/tháng)"
 						onAdd={addDemandSample}
 						onRemove={removeDemandSample}
 					/>
 
 					<SplineKnotsCard
-						title="Mốc giá vốn theo lô → hàm giá vốn c(Q)"
-						description="Mỗi mốc: số lượng một lô nhập Q và đơn giá nhập tương ứng"
+						title="Bảng giá sỉ của nhà cung cấp"
 						bind:knots={product.wholesaleTiers}
-						xLabel="Số lượng lô Q (sp)"
-						yLabel="Đơn giá nhập c (₫)"
-						emptyNote="Từ ≥ 2 mốc, giá vốn được nội suy Spline tự động (khóa bật); ít hơn 2 mốc thì dùng giá vốn bình quân gia quyền từ tồn đầu & phiếu nhập. Kết quả xem ở trang Báo cáo tài chính."
+						xLabel="Số lượng mỗi lô (sp)"
+						yLabel="Đơn giá nhập (₫/sp)"
 						onAdd={addWholesaleTier}
 						onRemove={removeWholesaleTier}
 					/>

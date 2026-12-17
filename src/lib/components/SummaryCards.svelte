@@ -30,10 +30,10 @@
 <Card class="border shadow-none">
 	<CardHeader class="border-b px-5 py-3.5">
 		<div class="flex flex-wrap items-center justify-between gap-2">
-			<CardTitle class="text-sm font-semibold">Kết quả kinh doanh dự kiến trong tháng</CardTitle>
+			<CardTitle class="text-sm font-semibold">Kết quả kinh doanh dự kiến · tháng này</CardTitle>
 			<span class="text-xs text-muted-foreground">
 				<strong class="text-foreground">{analysis.activeProductCount}</strong> sản phẩm đang bán ·
-				<strong class="text-foreground">{analysis.activeCostItemCount}</strong> phiếu chi · Kịch bản:
+				<strong class="text-foreground">{analysis.activeCostItemCount}</strong> khoản chi ·
 				<strong class="text-foreground">{scenario.name}</strong>
 			</span>
 		</div>
@@ -49,12 +49,12 @@
 					<TrendingUp class="size-5" aria-hidden="true" />
 				</div>
 				<div class="min-w-0 space-y-1">
-					<div class="text-xs font-medium text-muted-foreground">Doanh thu dự kiến (R)</div>
+					<div class="text-xs font-medium text-muted-foreground">Doanh thu</div>
 					<div class="tabular-nums text-xl font-bold tracking-tight text-foreground">
 						{formatVND(analysis.revenue)}
 					</div>
 					<div class="text-[11px] text-muted-foreground">
-						{formatQuantity(Math.round(analysis.effectiveQuantity))} sp · Giá BQ {formatVND(
+						{formatQuantity(Math.round(analysis.effectiveQuantity))} sp · giá TB {formatVND(
 							analysis.weightedAveragePrice
 						)}
 					</div>
@@ -69,7 +69,7 @@
 					<Receipt class="size-5" aria-hidden="true" />
 				</div>
 				<div class="min-w-0 space-y-1">
-					<div class="text-xs font-medium text-muted-foreground">Tổng chi phí (A–D)</div>
+					<div class="text-xs font-medium text-muted-foreground">Tổng chi phí</div>
 					<div class="tabular-nums text-xl font-bold tracking-tight text-foreground">
 						{formatVND(analysis.costs.total)}
 					</div>
@@ -98,7 +98,7 @@
 					<CircleDollarSign class="size-5" aria-hidden="true" />
 				</div>
 				<div class="min-w-0 space-y-1">
-					<div class="text-xs font-medium text-muted-foreground">Cán cân lợi nhuận (P)</div>
+					<div class="text-xs font-medium text-muted-foreground">Lợi nhuận</div>
 					<div
 						class="tabular-nums text-xl font-bold tracking-tight"
 						class:text-profit={analysis.balanceStatus === 'profit'}
@@ -138,7 +138,7 @@
 					<Target class="size-5" aria-hidden="true" />
 				</div>
 				<div class="min-w-0 space-y-1">
-					<div class="text-xs font-medium text-muted-foreground">Điểm hòa vốn toàn CH (X*)</div>
+					<div class="text-xs font-medium text-muted-foreground">Sản lượng hòa vốn</div>
 					<div class="tabular-nums text-xl font-bold tracking-tight text-foreground">
 						{#if analysis.quantityBreakEven.breakEvenQuantity !== null}
 							{formatQuantity(Math.ceil(analysis.quantityBreakEven.breakEvenQuantity))}

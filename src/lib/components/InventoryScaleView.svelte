@@ -1,10 +1,9 @@
 <script lang="ts">
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
+	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
-	import { Slider } from '#lib/components/ui/slider/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import {
 		Table,
@@ -16,7 +15,6 @@
 	} from '#lib/components/ui/table/index.js';
 	import {
 		createImportBatch,
-		formatQuantity,
 		type FinancialScenarioInput
 	} from '#lib/finance';
 	import {
@@ -114,11 +112,8 @@
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				<div>
 					<CardTitle class="text-sm font-semibold">
-						Tồn kho đầu kỳ & Điều chỉnh (T, Q, S) theo từng sản phẩm
+						Tồn đầu kỳ & chính sách nhập hàng
 					</CardTitle>
-					<CardDescription class="text-xs">
-						Nhập tồn đầu kỳ và bấm nút "T, Q, S" ở mỗi sản phẩm để cấu hình chu kỳ nhập, lô nhập và quy mô riêng
-					</CardDescription>
 				</div>
 				<Button
 					type="button"
@@ -243,9 +238,9 @@
 					<TableHeader class="bg-muted/70">
 						<TableRow>
 							<TableHead class="px-2.5 text-xs">Sản phẩm</TableHead>
-							<TableHead class="w-24 px-2.5 text-xs">Tồn đầu</TableHead>
-							<TableHead class="w-28 px-2.5 text-xs">Lượt nhập</TableHead>
-							<TableHead class="px-2.5 text-xs">T · Q · S</TableHead>
+							<TableHead class="w-24 px-2.5 text-xs">Tồn đầu kỳ</TableHead>
+							<TableHead class="w-24 px-2.5 text-xs">Phiếu nhập</TableHead>
+							<TableHead class="px-2.5 text-xs">Chính sách nhập</TableHead>
 							<TableHead class="w-36 px-2.5 text-right text-xs">Thao tác</TableHead>
 						</TableRow>
 					</TableHeader>
@@ -269,20 +264,18 @@
 									/>
 								</TableCell>
 								<TableCell class="px-2.5 tabular-nums text-xs">
-									<div class="font-medium">{prod.importBatches.length} lượt</div>
-									<div class="text-[10px] text-muted-foreground">
-										+{formatQuantity(prod.importBatches.reduce((s, b) => s + b.quantity, 0))} sp
-									</div>
+									<span class="font-medium">{prod.importBatches.length}</span>
+									<span class="text-muted-foreground">phiếu</span>
 								</TableCell>
 								<TableCell class="px-2.5 text-xs">
 									{#if prod.adjustments.enabled}
-										<div class="flex flex-wrap items-center gap-1 font-mono text-[10px]">
-											<Badge variant="outline" class="h-5 px-1.5">T={prod.adjustments.importCycleDays}d</Badge>
-											<Badge variant="outline" class="h-5 px-1.5">Q={prod.adjustments.batchQuantity}</Badge>
-											<Badge variant="outline" class="h-5 px-1.5">S={prod.adjustments.operationScale}x</Badge>
+										<div class="flex flex-wrap items-center gap-1 text-[11px]">
+											<Badge variant="outline" class="h-5 px-1.5 font-normal">{prod.adjustments.importCycleDays} ngày/lần</Badge>
+											<Badge variant="outline" class="h-5 px-1.5 font-normal">{prod.adjustments.batchQuantity} sp/lô</Badge>
+											<Badge variant="outline" class="h-5 px-1.5 font-normal">Quy mô ×{prod.adjustments.operationScale}</Badge>
 										</div>
 									{:else}
-										<span class="text-muted-foreground">Tắt</span>
+										<span class="text-muted-foreground">Mặc định</span>
 									{/if}
 								</TableCell>
 								<TableCell class="px-2.5 text-right">
@@ -295,7 +288,7 @@
 											onclick={() => toggleItemAdjustmentMenu(prod.id)}
 										>
 											<SlidersHorizontal class="size-3" aria-hidden="true" />
-											T, Q, S
+											Chính sách nhập
 										</Button>
 										<Button
 											type="button"
@@ -318,15 +311,12 @@
 											<div class="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
 												<div>
 													<div class="text-xs font-semibold text-foreground">
-														Cấu hình yếu tố điều chỉnh (T, Q, S) · {prod.sku} — {prod.name}
-													</div>
-													<div class="text-[11px] text-muted-foreground">
-														Áp dụng riêng cho sản phẩm này (tính tồn kho mặc định, chiết khấu sỉ và hệ số quy mô S^0.85)
+														Chính sách nhập hàng · {prod.name}
 													</div>
 												</div>
 												<div class="flex items-center gap-3">
 													<label class="inline-flex items-center gap-2 text-xs">
-														<span>Bật điều chỉnh</span>
+														<span>Dùng chính sách riêng</span>
 														<Switch bind:checked={prod.adjustments.enabled} />
 													</label>
 													<Button
@@ -342,83 +332,35 @@
 											</div>
 
 											{#if prod.adjustments.enabled}
-												<div class="grid gap-5 md:grid-cols-3">
-													<div class="space-y-2">
-														<div class="flex items-center justify-between text-xs">
-															<Label for={`t-${prod.id}`} class="font-medium">
-																Chu kỳ nhập T (ngày)
-															</Label>
-															<Input
-																id={`t-${prod.id}`}
-																type="number"
-																inputmode="numeric"
-																min="1"
-																max="90"
-																bind:value={prod.adjustments.importCycleDays}
-																class="h-7 w-20 tabular-nums text-right text-xs"
-															/>
+												<div class="grid gap-4 md:grid-cols-3">
+													{#each [
+														{ key: 'importCycleDays', label: 'Chu kỳ nhập hàng', unit: 'ngày', min: 1, max: 90, step: 1 },
+														{ key: 'batchQuantity', label: 'Số lượng mỗi lô', unit: 'sp', min: 1, max: 100000, step: 1 },
+														{ key: 'operationScale', label: 'Hệ số quy mô', unit: '×', min: 0.25, max: 10, step: 0.25 }
+													] as field (field.key)}
+														<div>
+															<Label for={`${field.key}-${prod.id}`} class="text-xs font-medium">{field.label}</Label>
+															<div class="relative mt-1.5">
+																<Input
+																	id={`${field.key}-${prod.id}`}
+																	type="number"
+																	inputmode="decimal"
+																	min={field.min}
+																	max={field.max}
+																	step={field.step}
+																	bind:value={prod.adjustments[field.key as 'importCycleDays' | 'batchQuantity' | 'operationScale']}
+																	class="h-9 pr-12 tabular-nums text-xs"
+																/>
+																<span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground">
+																	{field.unit}
+																</span>
+															</div>
 														</div>
-														<Slider
-															type="single"
-															min={1}
-															max={60}
-															step={1}
-															bind:value={prod.adjustments.importCycleDays}
-														/>
-													</div>
-
-													<div class="space-y-2">
-														<div class="flex items-center justify-between text-xs">
-															<Label for={`q-${prod.id}`} class="font-medium">
-																Lô nhập Q (sp/lần)
-															</Label>
-															<Input
-																id={`q-${prod.id}`}
-																type="number"
-																inputmode="numeric"
-																min="5"
-																step="5"
-																bind:value={prod.adjustments.batchQuantity}
-																class="h-7 w-20 tabular-nums text-right text-xs"
-															/>
-														</div>
-														<Slider
-															type="single"
-															min={10}
-															max={1000}
-															step={10}
-															bind:value={prod.adjustments.batchQuantity}
-														/>
-													</div>
-
-													<div class="space-y-2">
-														<div class="flex items-center justify-between text-xs">
-															<Label for={`s-${prod.id}`} class="font-medium">
-																Quy mô S (hệ số)
-															</Label>
-															<Input
-																id={`s-${prod.id}`}
-																type="number"
-																inputmode="decimal"
-																min="0.25"
-																max="10"
-																step="0.25"
-																bind:value={prod.adjustments.operationScale}
-																class="h-7 w-20 tabular-nums text-right text-xs"
-															/>
-														</div>
-														<Slider
-															type="single"
-															min={0.5}
-															max={4}
-															step={0.25}
-															bind:value={prod.adjustments.operationScale}
-														/>
-													</div>
+													{/each}
 												</div>
 											{:else}
 												<p class="text-xs text-muted-foreground">
-													Yếu tố điều chỉnh đang tắt cho sản phẩm này (mặc định quy mô S = 1.0x).
+													Đang dùng mặc định.
 												</p>
 											{/if}
 										</div>
@@ -446,11 +388,8 @@
 					<Truck class="size-4 text-primary" aria-hidden="true" />
 					<div>
 						<CardTitle class="text-sm font-semibold">
-							Danh sách phiếu nhập kho ({allBatches.length} lượt nhập)
+							Phiếu nhập kho
 						</CardTitle>
-						<CardDescription class="text-xs">
-							Chỉnh sửa trực tiếp ngày nhập, số lượng, đơn giá nhập và phí vận chuyển từng lô
-						</CardDescription>
 					</div>
 				</div>
 

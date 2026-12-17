@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
+	import { CircleCheck } from '@lucide/svelte';
 	import CostsLedgerView from '#lib/components/CostsLedgerView.svelte';
 	import InventoryScaleView from '#lib/components/InventoryScaleView.svelte';
 	import OverviewView from '#lib/components/OverviewView.svelte';
@@ -65,12 +65,12 @@
 	function handleCreateBlank() {
 		scenario = createBlankScenario();
 		activeSection = 'overview';
-		showNotice('Đã tạo kịch bản trống mới sẵn sàng demo.');
+		showNotice('Đã tạo cửa hàng mới (chưa có dữ liệu).');
 	}
 
 	function handleSelectPreset(presetId: string) {
 		scenario = clonePreset(presetId);
-		showNotice(`Đã nạp dữ liệu mẫu (Prefill): "${scenario.name}".`);
+		showNotice(`Đã nạp dữ liệu mẫu "${scenario.name}".`);
 	}
 
 	function handleLoadSaved(saved: FinancialScenarioInput) {
@@ -88,12 +88,12 @@
 			};
 		}
 		savedScenarios = saveScenarioLocally(scenario);
-		showNotice(`Đã lưu kịch bản "${scenario.name}" vào bộ nhớ local.`);
+		showNotice(`Đã lưu kịch bản "${scenario.name}" trên thiết bị này.`);
 	}
 
 	function handleDeleteSaved(id: string) {
 		savedScenarios = deleteLocalScenario(id);
-		showNotice('Đã xóa kịch bản khỏi bộ nhớ local.');
+		showNotice('Đã xóa kịch bản khỏi thiết bị này.');
 	}
 
 	function handleExportJson() {
@@ -105,7 +105,7 @@
 		anchor.download = `${scenario.id || 'kich-ban-tai-chinh'}.json`;
 		anchor.click();
 		URL.revokeObjectURL(url);
-		showNotice('Đã xuất file JSON cấu hình kịch bản.');
+		showNotice('Đã xuất file JSON.');
 	}
 
 	async function handleImportJson(file: File) {
@@ -137,7 +137,7 @@
 		if (!target) return;
 		target.price = optimalPrice;
 		showNotice(
-			`Đã áp dụng mức giá bán tối ưu p* = ${optimalPrice.toLocaleString('vi-VN')} ₫ cho "${target.name}".`
+			`Đã cập nhật giá bán "${target.name}" thành ${optimalPrice.toLocaleString('vi-VN')} ₫.`
 		);
 	}
 
@@ -177,11 +177,6 @@
 		/>
 
 		<main class="mx-auto w-full max-w-[1360px] flex-1 space-y-4 p-4 sm:p-6">
-			{#if statusNotice}
-				<Alert role="status" aria-live="polite" class="border-primary/30 bg-card py-2.5">
-					<AlertDescription class="text-xs font-medium">{statusNotice}</AlertDescription>
-				</Alert>
-			{/if}
 
 			{#if activeSection === 'overview'}
 				<OverviewView
@@ -216,5 +211,18 @@
 				/>
 			{/if}
 		</main>
+	</div>
+
+	<!-- Toast thông báo (không đẩy layout) -->
+	<div class="pointer-events-none fixed right-4 bottom-4 z-50 flex max-w-sm flex-col gap-2" aria-live="polite">
+		{#if statusNotice}
+			<div
+				role="status"
+				class="pointer-events-auto flex items-start gap-2.5 rounded-lg border bg-card px-4 py-3 text-xs font-medium text-foreground shadow-lg"
+			>
+				<CircleCheck class="mt-px size-4 shrink-0 text-profit" aria-hidden="true" />
+				<span>{statusNotice}</span>
+			</div>
+		{/if}
 	</div>
 </div>

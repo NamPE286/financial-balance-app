@@ -155,7 +155,7 @@
 
 		<div>
 			<div class="mb-1.5 px-2.5 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
-				Tính toán & Phân tích
+				Phân tích
 			</div>
 			<ul class="space-y-0.5">
 				{#each reportItems as item (item.id)}
@@ -188,7 +188,7 @@
 		<!-- Dữ liệu demo trống + Prefill dữ liệu mẫu -->
 		<div class="border-t border-sidebar-border pt-4">
 			<div class="mb-1.5 px-2.5 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
-				Demo & Prefill dữ liệu mẫu
+				Dữ liệu mẫu
 			</div>
 
 			<button
@@ -201,7 +201,7 @@
 				}`}
 			>
 				<FilePlus2 class="size-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
-				<span class="truncate">Kịch bản trống (Demo)</span>
+				<span class="truncate">Cửa hàng mới (trống)</span>
 			</button>
 
 			<ul class="space-y-0.5">
@@ -229,7 +229,7 @@
 
 			{#if savedScenarios.length > 0}
 				<div class="mt-4 mb-1.5 px-2.5 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
-					Kịch bản đã lưu (Local)
+					Đã lưu trên thiết bị
 				</div>
 				<ul class="space-y-0.5">
 					{#each savedScenarios as saved (saved.id)}
@@ -268,10 +268,10 @@
 	<!-- Footer Badge -->
 	<div class="shrink-0 border-t border-sidebar-border px-4 py-3 text-[11px] text-slate-400">
 		<div class="flex items-center justify-between">
-			<span>Chạy 100% Local</span>
+			<span>Lưu trên thiết bị này</span>
 			<span class="inline-flex items-center gap-1 text-emerald-400">
 				<span class="size-1.5 rounded-full bg-emerald-400"></span>
-				Sẵn sàng
+				Hoạt động
 			</span>
 		</div>
 	</div>

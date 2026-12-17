@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
 	import {
 		Table,
 		TableBody,
@@ -10,7 +9,11 @@
 		TableHeader,
 		TableRow
 	} from '#lib/components/ui/table/index.js';
+	import ChartCanvas from './charts/ChartCanvas.svelte';
+	import ReportChartCard from './charts/ReportChartCard.svelte';
+	import { convergenceChart, errorPropagationChart } from './charts/report-charts.js';
 	import {
+		formatCompactVND,
 		formatPercent,
 		formatQuantity,
 		formatScientific,
@@ -26,318 +29,191 @@
 	let { analysis }: Props = $props();
 
 	let selectedMethod: RootMethod = $state('newton');
+	let comparison = $derived(analysis.quantityBreakEven.comparison);
 
-	let activeComparison = $derived(analysis.quantityBreakEven.comparison);
-
-	let methodSummaryList = $derived.by((): { key: RootMethod; label: string; res: RootFindingResult }[] => {
-		if (!activeComparison) return [];
+	let methods = $derived.by((): { key: RootMethod; label: string; res: RootFindingResult }[] => {
+		if (!comparison) return [];
 		return [
-			{ key: 'bisection', label: 'Chia đôi (Bisection)', res: activeComparison.bisection },
-			{ key: 'secant', label: 'Dây cung (Secant)', res: activeComparison.secant },
-			{ key: 'newton', label: 'Tiếp tuyến (Newton-Raphson)', res: activeComparison.newton }
+			{ key: 'bisection', label: 'Chia đôi', res: comparison.bisection },
+			{ key: 'secant', label: 'Dây cung', res: comparison.secant },
+			{ key: 'newton', label: 'Newton-Raphson', res: comparison.newton }
 		];
 	});
-
-	let selectedResult = $derived(
-		activeComparison ? activeComparison[selectedMethod] : null
+	let selectedResult = $derived(comparison ? comparison[selectedMethod] : null);
+	let fastest = $derived(
+		methods.filter((m) => m.res.converged).sort((a, b) => a.res.iterations - b.res.iterations)[0] ?? null
 	);
 </script>
 
 <div class="space-y-4">
-	<!-- 1. SO SÁNH 3 THUẬT TOÁN GIẢI PT PHI TUYẾN P(x) = 0 -->
-	<Card>
-		<CardHeader class="pb-3">
-			<div class="flex flex-wrap items-center justify-between gap-2">
-				<div>
-					<CardTitle class="text-sm">
-						1. Giải phương trình phi tuyến P(x) = R(x) - C(x) = 0
-					</CardTitle>
-					<CardDescription class="text-xs">
-						So sánh tốc độ hội tụ giữa Chia đôi, Dây cung và Newton-Raphson trên cùng khoảng cách ly nghiệm
-					</CardDescription>
+	<!-- 1. Giải P(x) = 0 -->
+	<ReportChartCard
+		title="Tìm điểm hòa vốn"
+	>
+		{#if comparison}
+			<div class="grid gap-5 lg:grid-cols-5">
+				<div class="lg:col-span-3">
+					<ChartCanvas
+						class="h-72"
+						label="Biểu đồ sai số theo số bước lặp của ba thuật toán tìm nghiệm"
+						build={(t) => convergenceChart(comparison!, t)}
+					/>
 				</div>
-				{#if activeComparison}
-					<Badge variant="outline" class="font-mono text-[11px]">
-						Khoảng cách ly: [{formatQuantity(activeComparison.bracket[0])}, {formatQuantity(
-							activeComparison.bracket[1]
-						)}]
-					</Badge>
+				<div class="space-y-2 lg:col-span-2">
+					{#each methods as m (m.key)}
+						<div
+							class={`rounded-lg border p-3 ${fastest?.key === m.key ? 'border-primary/50 bg-primary/5' : ''}`}
+						>
+							<div class="flex items-center justify-between gap-2">
+								<span class="text-xs font-semibold">{m.label}</span>
+								{#if !m.res.converged}
+									<Badge variant="destructive" class="text-[10px]">Chưa hội tụ</Badge>
+								{:else if fastest?.key === m.key}
+									<Badge class="text-[10px]">Nhanh nhất</Badge>
+								{/if}
+							</div>
+							<div class="mt-1.5 flex items-baseline justify-between gap-2">
+								<span class="tabular-nums text-lg font-bold">{m.res.iterations} <span class="text-xs font-normal text-muted-foreground">bước</span></span>
+								<span class="tabular-nums text-[11px] text-muted-foreground">
+									Kết quả {m.res.root !== null ? `${formatQuantity(m.res.root)} sp` : '—'}
+								</span>
+							</div>
+						</div>
+					{/each}
+				</div>
+			</div>
+
+			<div class="mt-5 space-y-2">
+				<div class="flex flex-wrap items-center justify-between gap-2">
+					<span class="text-xs font-medium">Bảng các bước lặp</span>
+					<div class="flex gap-1.5" role="group" aria-label="Chọn thuật toán">
+						{#each methods as m (m.key)}
+							<Button
+								type="button"
+								size="xs"
+								variant={selectedMethod === m.key ? 'default' : 'outline'}
+								aria-pressed={selectedMethod === m.key}
+								onclick={() => (selectedMethod = m.key)}
+							>
+								{m.label}
+							</Button>
+						{/each}
+					</div>
+				</div>
+
+				{#if selectedResult && selectedResult.history.length > 0}
+					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+					<div tabindex="0" role="region" aria-label="Bảng các bước lặp" class="responsive-table-region rounded-md border">
+						<Table>
+							<TableHeader class="sticky top-0 bg-muted">
+								<TableRow>
+									<TableHead class="w-16 text-xs">Bước</TableHead>
+									<TableHead class="text-right text-xs">Sản lượng thử (sp)</TableHead>
+									<TableHead class="text-right text-xs">Lợi nhuận tại đó</TableHead>
+									<TableHead class="text-right text-xs">Mức thay đổi</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{#each selectedResult.history as step (step.iteration)}
+									<TableRow>
+										<TableCell class="font-mono text-xs">{step.iteration}</TableCell>
+										<TableCell class="text-right font-mono text-xs">{step.x.toFixed(5)}</TableCell>
+										<TableCell class="text-right font-mono text-xs">{formatVND(step.fx)}</TableCell>
+										<TableCell class="text-right font-mono text-xs">{formatScientific(step.error)}</TableCell>
+									</TableRow>
+								{/each}
+							</TableBody>
+						</Table>
+					</div>
 				{/if}
 			</div>
-		</CardHeader>
+		{/if}
+	</ReportChartCard>
 
-		<CardContent class="space-y-4">
-			{#if activeComparison}
-				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-				<div
-					tabindex="0"
-					role="region"
-					aria-label="Bảng so sánh thuật toán tìm nghiệm"
-					class="responsive-table-region rounded-md border"
-				>
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Phương pháp</TableHead>
-								<TableHead class="text-right">Nghiệm x*</TableHead>
-								<TableHead class="text-right">Số bước lặp</TableHead>
-								<TableHead class="text-right">|P(x*)| (VND)</TableHead>
-								<TableHead class="text-right">Sai số ước lượng</TableHead>
-								<TableHead class="text-right">Trạng thái</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{#each methodSummaryList as row (row.key)}
-								<TableRow>
-									<TableCell class="font-medium">{row.label}</TableCell>
-									<TableCell class="text-right font-mono">
-										{row.res.root !== null ? row.res.root.toFixed(4) : '—'}
-									</TableCell>
-									<TableCell class="text-right font-mono">{row.res.iterations}</TableCell>
-									<TableCell class="text-right font-mono">
-										{row.res.fx !== null ? formatScientific(Math.abs(row.res.fx)) : '—'}
-									</TableCell>
-									<TableCell class="text-right font-mono">
-										{formatScientific(row.res.estimatedError)}
-									</TableCell>
-									<TableCell class="text-right">
-										<Badge variant={row.res.converged ? 'secondary' : 'destructive'}>
-											{row.res.converged ? 'Hội tụ' : 'Chưa hội tụ'}
-										</Badge>
-									</TableCell>
-								</TableRow>
-							{/each}
-						</TableBody>
-					</Table>
-				</div>
-
-				<!-- BẢNG TỪNG BƯỚC LẶP -->
-				<div class="space-y-2">
-					<div class="flex flex-wrap items-center justify-between gap-2">
-						<span class="text-xs font-medium">Bảng lịch sử các bước lặp (Iteration Trace):</span>
-						<div class="flex gap-1.5">
-							{#each methodSummaryList as row (row.key)}
-								<Button
-									type="button"
-									size="xs"
-									variant={selectedMethod === row.key ? 'default' : 'outline'}
-									onclick={() => (selectedMethod = row.key)}
-								>
-									{row.key === 'bisection'
-										? 'Chia đôi'
-										: row.key === 'secant'
-											? 'Dây cung'
-											: 'Newton'}
-								</Button>
-							{/each}
-						</div>
-					</div>
-
-					{#if selectedResult && selectedResult.history.length > 0}
-						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-						<div
-							tabindex="0"
-							role="region"
-							aria-label="Bảng các bước lặp chi tiết"
-							class="responsive-table-region rounded-md border"
-						>
-							<Table>
-								<TableHeader>
-									<TableRow>
-										<TableHead class="w-16">Bước k</TableHead>
-										<TableHead class="text-right">x_k (sản phẩm)</TableHead>
-										<TableHead class="text-right">P(x_k) (VND)</TableHead>
-										<TableHead class="text-right">Sai số |Δx|</TableHead>
-									</TableRow>
-								</TableHeader>
-								<TableBody>
-									{#each selectedResult.history as step (step.iteration)}
-										<TableRow>
-											<TableCell class="font-mono text-xs">{step.iteration}</TableCell>
-											<TableCell class="text-right font-mono text-xs">
-												{step.x.toFixed(5)}
-											</TableCell>
-											<TableCell class="text-right font-mono text-xs">
-												{formatVND(step.fx)}
-											</TableCell>
-											<TableCell class="text-right font-mono text-xs">
-												{formatScientific(step.error)}
-											</TableCell>
-										</TableRow>
-									{/each}
-								</TableBody>
-							</Table>
-						</div>
-					{/if}
-				</div>
-			{:else}
-				<p class="text-xs text-muted-foreground">{analysis.quantityBreakEven.note}</p>
-			{/if}
-		</CardContent>
-	</Card>
-
-	<!-- 2. NỘI SUY SPLINE (LUÔN BẬT) & SAI SỐ TRUYỀN LAN -->
-	<div class="grid gap-4 lg:grid-cols-2">
-		<Card>
-			<CardHeader class="pb-3">
-				<CardTitle class="text-sm">2. Nội suy Natural Cubic Spline (luôn bật)</CardTitle>
-				<CardDescription class="text-xs">
-					Hàm sản lượng x = D(p) dựng từ mốc bán hàng; hệ 3 đường chéo giải bằng Khử Gauss
-				</CardDescription>
-			</CardHeader>
-			<CardContent class="space-y-3 text-xs">
-				{#if analysis.demandSpline}
-					{@const sp = analysis.demandSpline}
-					<div class="rounded-lg border bg-muted/40 p-3 font-mono text-xs">
-						{sp.label}: {sp.knotCount} mốc, {sp.segments.length} đoạn
-						{sp.method === 'cubic-spline' ? 'bậc 3' : 'tuyến tính'} · miền [{formatVND(sp.domain[0])}, {formatVND(
-							sp.domain[1]
-						)}]
-					</div>
+	<div class="grid items-start gap-4 lg:grid-cols-2">
+		<!-- 2. Nội suy Spline & tối ưu -->
+		<ReportChartCard
+			title="Nội suy & tối ưu giá"
+		>
+			{#if analysis.demandSpline}
+				{@const sp = analysis.demandSpline}
+				<div class="space-y-3 text-xs">
 					<div class="grid grid-cols-2 gap-2">
 						<div class="rounded-md border p-2.5">
-							<div class="text-[11px] text-muted-foreground">Sai số tại mốc</div>
-							<div class="mt-0.5 font-mono text-sm font-semibold">0 (đi qua đúng mốc)</div>
+							<div class="text-[11px] text-muted-foreground">Điểm khảo sát</div>
+							<div class="mt-0.5 tabular-nums text-sm font-semibold">{sp.knotCount}</div>
 						</div>
 						<div class="rounded-md border p-2.5">
-							<div class="text-[11px] text-muted-foreground">Sai số bỏ-1-mốc (LOO) TB</div>
-							<div class="mt-0.5 font-mono text-sm font-semibold">
-								{sp.leaveOneOut ? `${sp.leaveOneOut.meanPercent.toFixed(2)}%` : '— (cần ≥ 3 mốc)'}
+							<div class="text-[11px] text-muted-foreground">Sai số kiểm chứng</div>
+							<div class="mt-0.5 tabular-nums text-sm font-semibold">
+								{sp.leaveOneOut ? `${sp.leaveOneOut.meanPercent.toFixed(2)}%` : '—'}
 							</div>
 						</div>
 					</div>
 					{#if analysis.priceBreakEven.optimalPrice !== null}
-						<div class="rounded-md border p-2.5">
-							<div class="text-[11px] text-muted-foreground">
-								Tối ưu hóa Golden Section Search (cực đại hóa P(p) trong miền mốc)
-							</div>
-							<div class="mt-1 font-mono text-xs">
-								p* = {formatVND(analysis.priceBreakEven.optimalPrice)} → D(p*) = {formatQuantity(
-									analysis.priceBreakEven.optimalQuantity
-								)} sp → P_max = {formatVND(analysis.priceBreakEven.maxProfit ?? 0)}
+						<div class="rounded-md border border-profit/40 bg-emerald-50/60 p-3 dark:bg-emerald-500/10">
+							<div class="text-[11px] text-muted-foreground">Giá bán tốt nhất</div>
+							<div class="mt-1 text-xs">
+								<strong>{formatVND(analysis.priceBreakEven.optimalPrice)}</strong> → bán ~{formatQuantity(
+									Math.round(analysis.priceBreakEven.optimalQuantity ?? 0)
+								)} sp → lợi nhuận <strong class="text-profit">{formatVND(analysis.priceBreakEven.maxProfit ?? 0)}</strong>
 							</div>
 						</div>
 					{/if}
-				{:else}
-					<p class="text-muted-foreground">
-						Sản phẩm đang chọn chưa có đủ 2 mốc bán hàng (giá, sản lượng). Nhập mốc ở trang Thông tin
-						sản phẩm → tab Phân tích để dựng hàm D(p) bằng spline.
-					</p>
-				{/if}
-			</CardContent>
-		</Card>
-
-		<Card>
-			<CardHeader class="pb-3">
-				<CardTitle class="text-sm">3. Lý thuyết sai số & Sai số truyền lan (Tự động tính)</CardTitle>
-				<CardDescription class="text-xs">
-					Biên độ sai số đầu vào tự suy ra từ CV phiếu nhập, sai số LOO của spline D(p) và phân tán sổ quỹ
-				</CardDescription>
-			</CardHeader>
-			<CardContent class="space-y-3">
-				<div class="grid grid-cols-2 gap-2 text-xs">
-					<div class="rounded-md border p-2.5">
-						<div class="text-[11px] text-muted-foreground">Sai số giới hạn (Worst-case)</div>
-						<div class="mt-0.5 font-mono text-sm font-semibold">
-							±{formatVND(analysis.errorPropagation.maxAbsoluteError)}
-						</div>
-					</div>
-					<div class="rounded-md border p-2.5">
-						<div class="text-[11px] text-muted-foreground">Sai số chuẩn (RSS)</div>
-						<div class="mt-0.5 font-mono text-sm font-semibold">
-							±{formatVND(analysis.errorPropagation.rssAbsoluteError)}
-						</div>
-					</div>
 				</div>
+			{:else}
+				<p class="text-xs text-muted-foreground">
+					Chưa có khảo sát giá.
+				</p>
+			{/if}
+		</ReportChartCard>
 
-				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-				<div
-					tabindex="0"
-					role="region"
-					aria-label="Bảng phân rã sai số truyền lan"
-					class="responsive-table-region rounded-md border"
-				>
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Biến đầu vào (tự ước lượng)</TableHead>
-								<TableHead class="text-right">Đóng góp ΔP</TableHead>
-								<TableHead class="text-right">Tỷ trọng</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{#each analysis.errorPropagation.terms as term (term.name)}
-								<TableRow>
-									<TableCell class="text-xs font-medium">{term.label}</TableCell>
-									<TableCell class="text-right font-mono text-xs">
-										±{formatVND(term.contribution)}
-									</TableCell>
-									<TableCell class="text-right font-mono text-xs">
-										{formatPercent(term.sharePercent)}
-									</TableCell>
-								</TableRow>
-							{/each}
-						</TableBody>
-					</Table>
-				</div>
-			</CardContent>
-		</Card>
+		<!-- 3. Sai số truyền lan -->
+		<ReportChartCard
+			title="Sai số truyền lan"
+			description={`±${formatCompactVND(analysis.errorPropagation.rssAbsoluteError)} · tối đa ±${formatCompactVND(analysis.errorPropagation.maxAbsoluteError)}`}
+		>
+			<ChartCanvas
+				class="h-56"
+				label="Biểu đồ đóng góp sai số của từng biến đầu vào"
+				build={(t) => errorPropagationChart(analysis.errorPropagation.terms, t)}
+			/>
+		</ReportChartCard>
 	</div>
 
-	<!-- 4. BẢNG BIÊN ĐỘ SAI SỐ TỰ TÍNH THEO TỪNG SẢN PHẨM -->
+	<!-- 4. Biên sai số theo sản phẩm -->
 	{#if analysis.productResults.length > 0}
-		<Card>
-			<CardHeader class="pb-3">
-				<CardTitle class="text-sm">4. Biên độ sai số tự động tính toán theo từng sản phẩm</CardTitle>
-				<CardDescription class="text-xs">
-					Hệ thống tự tính Δpᵢ%, Δxᵢ%, Δcᵢ% từ chuỗi phiếu nhập thực tế và sai số LOO của spline D(p) từng mặt hàng
-				</CardDescription>
-			</CardHeader>
-			<CardContent>
-				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-				<div
-					tabindex="0"
-					role="region"
-					aria-label="Bảng biên độ sai số tự tính theo từng sản phẩm"
-					class="responsive-table-region rounded-md border"
-				>
-					<Table>
-						<TableHeader>
+		<ReportChartCard
+			title="Biên sai số theo sản phẩm"
+		>
+			<div class="-mx-5 overflow-x-auto">
+				<Table class="min-w-[680px]">
+					<TableHeader class="bg-muted/60">
+						<TableRow>
+							<TableHead class="px-5 text-xs">Sản phẩm</TableHead>
+							<TableHead class="px-4 text-right text-xs">Giá bán</TableHead>
+							<TableHead class="px-4 text-right text-xs">Sản lượng</TableHead>
+							<TableHead class="px-4 text-right text-xs">Giá vốn</TableHead>
+							<TableHead class="px-5 text-right text-xs">Sai số lãi đóng góp</TableHead>
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{#each analysis.productResults.filter((p) => p.active) as prod (prod.id)}
 							<TableRow>
-								<TableHead>Sản phẩm</TableHead>
-								<TableHead class="text-right">Δpᵢ (%)</TableHead>
-								<TableHead class="text-right">Δxᵢ (%)</TableHead>
-								<TableHead class="text-right">Δcᵢ (%)</TableHead>
-								<TableHead class="text-right">Sai số RSS đóng góp</TableHead>
+								<TableCell class="px-5 text-xs font-medium">
+									{prod.name}
+								</TableCell>
+								<TableCell class="px-4 text-right tabular-nums text-xs">±{formatPercent(prod.uncertainty.pricePercent)}</TableCell>
+								<TableCell class="px-4 text-right tabular-nums text-xs">±{formatPercent(prod.uncertainty.quantityPercent)}</TableCell>
+								<TableCell class="px-4 text-right tabular-nums text-xs">±{formatPercent(prod.uncertainty.unitCostPercent)}</TableCell>
+								<TableCell class="px-5 text-right tabular-nums text-xs font-semibold">
+									±{formatVND(prod.uncertainty.contributionError.rssAbsoluteError)}
+								</TableCell>
 							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{#each analysis.productResults.filter((p) => p.active) as prod (prod.id)}
-								<TableRow>
-									<TableCell class="text-xs font-medium">
-										{prod.sku} · {prod.name}
-										<div class="text-[10px] text-muted-foreground">
-											{prod.uncertainty.unitCostSource} · {prod.uncertainty.quantitySource}
-										</div>
-									</TableCell>
-									<TableCell class="text-right font-mono text-xs">
-										±{prod.uncertainty.pricePercent.toFixed(1)}%
-									</TableCell>
-									<TableCell class="text-right font-mono text-xs">
-										±{prod.uncertainty.quantityPercent.toFixed(1)}%
-									</TableCell>
-									<TableCell class="text-right font-mono text-xs">
-										±{prod.uncertainty.unitCostPercent.toFixed(1)}%
-									</TableCell>
-									<TableCell class="text-right font-mono text-xs font-semibold">
-										±{formatVND(prod.uncertainty.contributionError.rssAbsoluteError)}
-									</TableCell>
-								</TableRow>
-							{/each}
-						</TableBody>
-					</Table>
-				</div>
-			</CardContent>
-		</Card>
+						{/each}
+					</TableBody>
+				</Table>
+			</div>
+		</ReportChartCard>
 	{/if}
 </div>

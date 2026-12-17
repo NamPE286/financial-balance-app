@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
+	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import type { AppSection } from './nav-types.js';
@@ -38,18 +38,13 @@
 			<div class="flex flex-wrap items-start justify-between gap-4">
 				<div class="max-w-2xl space-y-1.5">
 					<Badge variant={isEmpty ? 'secondary' : 'outline'}>
-						{isEmpty ? 'Chế độ khởi tạo trống · Sẵn sàng demo' : 'Kịch bản đang hoạt động'}
+						{isEmpty ? 'Cửa hàng mới' : 'Đang hoạt động'}
 					</Badge>
 					<h2 class="text-lg font-bold tracking-tight text-foreground">
 						{isEmpty
-							? 'Bắt đầu nhập dữ liệu bán hàng & chi phí để tính Cân bằng tài chính'
+							? 'Chưa có dữ liệu'
 							: scenario.name}
 					</h2>
-					<p class="text-xs text-muted-foreground">
-						{isEmpty
-							? 'Nhập dữ liệu ở các phân hệ Danh sách sản phẩm, Sổ quỹ và Kho & Nhập hàng, sau đó mở trang Báo cáo tài chính để xem toàn bộ tính toán cân bằng và thuật toán Phương pháp tính.'
-							: scenario.description || 'Cập nhật danh mục sản phẩm, phiếu chi hoặc mở Báo cáo tài chính để xem kết quả phân tích.'}
-					</p>
 				</div>
 
 				{#if !isEmpty}
@@ -63,7 +58,7 @@
 			{#if !isEmpty}
 				<div class="mt-4 max-w-md">
 					<Label for="overview-scenario-name" class="text-xs text-muted-foreground">
-						Tên kịch bản / Cửa hàng
+						Tên cửa hàng
 					</Label>
 					<Input
 						id="overview-scenario-name"
@@ -90,9 +85,6 @@
 						</Badge>
 					</div>
 					<div class="text-sm font-semibold">1. Danh sách sản phẩm</div>
-					<p class="text-xs text-muted-foreground">
-						Nhập SKU, giá bán, giá vốn chuẩn và bấm vào từng SP để cấu hình chi tiết.
-					</p>
 					<span class="mt-auto inline-flex items-center gap-1 pt-1 text-xs font-medium text-primary">
 						<Plus class="size-3.5" aria-hidden="true" />
 						Nhập sản phẩm
@@ -113,9 +105,6 @@
 						</Badge>
 					</div>
 					<div class="text-sm font-semibold">2. Kho & Nhập hàng</div>
-					<p class="text-xs text-muted-foreground">
-						Nhập tồn kho đầu kỳ, tạo các phiếu nhập kho theo lô và tham số T, Q, S.
-					</p>
 					<span class="mt-auto inline-flex items-center gap-1 pt-1 text-xs font-medium text-primary">
 						<Plus class="size-3.5" aria-hidden="true" />
 						Nhập tồn & phiếu nhập
@@ -136,9 +125,6 @@
 						</Badge>
 					</div>
 					<div class="text-sm font-semibold">3. Sổ quỹ & Chi phí</div>
-					<p class="text-xs text-muted-foreground">
-						Khai báo các khoản chi vận hành (nhóm A–D) cho toàn cửa hàng hoặc từng sản phẩm.
-					</p>
 					<span class="mt-auto inline-flex items-center gap-1 pt-1 text-xs font-medium text-primary">
 						<Plus class="size-3.5" aria-hidden="true" />
 						Tạo phiếu chi
@@ -157,9 +143,6 @@
 						<Badge variant="secondary" class="text-[11px]">Tính số liệu</Badge>
 					</div>
 					<div class="text-sm font-semibold text-foreground">4. Báo cáo tài chính</div>
-					<p class="text-xs text-muted-foreground">
-						Tính cán cân lợi nhuận, điểm hòa vốn X*, dự báo tồn kho và kiểm chứng Phương pháp tính.
-					</p>
 					<span class="mt-auto inline-flex items-center gap-1 pt-1 text-xs font-semibold text-primary">
 						Mở trang Báo cáo
 						<ArrowRight class="size-3.5" aria-hidden="true" />
@@ -169,16 +152,13 @@
 		</CardContent>
 	</Card>
 
-	<!-- Nạp nhanh dữ liệu mẫu (Prefill Data) -->
+	<!-- Bắt đầu nhanh với dữ liệu mẫu -->
 	<Card class="border shadow-none">
 		<CardHeader class="border-b px-5 py-3.5">
 			<div class="flex items-center gap-2">
 				<Sparkles class="size-4 text-primary" aria-hidden="true" />
-				<CardTitle class="text-sm font-semibold">Nạp nhanh dữ liệu mẫu (Prefill Data)</CardTitle>
+				<CardTitle class="text-sm font-semibold">Bắt đầu nhanh với dữ liệu mẫu</CardTitle>
 			</div>
-			<CardDescription class="text-xs">
-				Điền sẵn danh mục nhiều sản phẩm, tồn đầu kỳ, nhiều lượt nhập kho và sổ quỹ chi phí để demo nhanh
-			</CardDescription>
 		</CardHeader>
 		<CardContent class="grid gap-4 p-5 md:grid-cols-3">
 			{#each PRESET_SCENARIOS as preset (preset.id)}
@@ -188,7 +168,6 @@
 							<Store class="size-4 text-primary" aria-hidden="true" />
 							<h3 class="text-sm font-semibold text-foreground">{preset.name}</h3>
 						</div>
-						<p class="mt-1.5 text-xs text-muted-foreground">{preset.description}</p>
 						<div class="mt-3 flex flex-wrap gap-1.5 text-[11px]">
 							<Badge variant="outline">{preset.products.length} sản phẩm</Badge>
 							<Badge variant="outline">
@@ -205,7 +184,7 @@
 						onclick={() => onSelectPreset(preset.id)}
 					>
 						<Sparkles class="size-3.5" aria-hidden="true" />
-						{scenario.id === preset.id ? 'Đang sử dụng mẫu này' : 'Prefill dữ liệu này'}
+						{scenario.id === preset.id ? 'Đang sử dụng' : 'Dùng dữ liệu này'}
 					</Button>
 				</div>
 			{/each}

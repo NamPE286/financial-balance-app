@@ -20,8 +20,8 @@ export const APP_SECTIONS: SectionMeta[] = [
 	{
 		id: 'overview',
 		label: 'Tổng quan',
-		title: 'Tổng quan & Khởi tạo dữ liệu',
-		subtitle: 'Thiết lập kịch bản kinh doanh, nạp nhanh dữ liệu mẫu (Prefill) hoặc mở các phân hệ nhập liệu',
+		title: 'Tổng quan',
+		subtitle: 'Thiết lập cửa hàng, dùng dữ liệu mẫu hoặc mở các phân hệ nhập liệu',
 		group: 'operations',
 		showInSidebar: true
 	},
@@ -37,7 +37,7 @@ export const APP_SECTIONS: SectionMeta[] = [
 		id: 'product-detail',
 		label: 'Thông tin sản phẩm',
 		title: 'Thông tin chi tiết sản phẩm',
-		subtitle: 'Nhập thông tin sản phẩm, tồn kho & phiếu nhập, chi phí riêng và các mốc nội suy Spline',
+		subtitle: 'Nhập thông tin sản phẩm, phiếu nhập, chi phí riêng, khảo sát giá và bảng giá sỉ',
 		group: 'operations',
 		showInSidebar: false
 	},
@@ -53,14 +53,14 @@ export const APP_SECTIONS: SectionMeta[] = [
 		id: 'inventory',
 		label: 'Kho & Nhập hàng',
 		title: 'Quản lý Kho & Phiếu nhập hàng',
-		subtitle: 'Nhập tồn kho đầu kỳ, cấu hình T/Q/S trong menu từng sản phẩm và quản lý phiếu nhập kho',
+		subtitle: 'Nhập tồn đầu kỳ, chính sách nhập hàng từng sản phẩm và phiếu nhập kho',
 		group: 'operations',
 		showInSidebar: true
 	},
 	{
 		id: 'reports',
 		label: 'Báo cáo tài chính',
-		title: 'Báo cáo & Phân tích Cân bằng tài chính',
+		title: 'Báo cáo tài chính',
 		subtitle: 'Tính toán cán cân lợi nhuận P = R - C, điểm hòa vốn, dự báo tồn kho và chi tiết Phương pháp tính',
 		group: 'reports',
 		showInSidebar: true
